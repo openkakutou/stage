@@ -44,7 +44,7 @@ A timed instruction a stage attaches to its backgrounds — for example showing 
 _Sources: `bgctrl.go`, `parser.go`_
 
 ## Controller targeting (ctrlID)
-The rule deciding which BG elements a BG controller acts on: the controller's own `ctrlID` if nonzero, else its group's; an effective ID equal to an element's `id` targets it, and 0 targets every element (the 0 case is an assumption, see decision `012`). Modeled by `BGCtrl.CtrlID`, `BGCtrlDef.CtrlID` and `BGElement.ID`.
+The rule deciding which BG elements a BG controller acts on: the controller's own `ctrlID` list if non-empty, else its group's; an element whose `id` is in the list is targeted, an empty list or exactly `-1` targets every element, and an explicit `0` targets the elements without an `id` (decision `014`, superseding `012`'s "0 = all"). Modeled by `BGCtrl.CtrlIDs`, `BGCtrlDef.CtrlIDs` and `BGElement.ID`.
 **Do not confuse with:** the BG element's name, which is not unique and plays no part in targeting.
 _Sources: `bgctrl_resolve.go`, `bgctrl.go`_
 

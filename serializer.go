@@ -35,7 +35,7 @@ import (
 //
 // After everything above, each s.BGCtrlDefs group is written as a
 // "[BGCtrlDef <name>]" section followed by one "[BGCtrl <n>]" section per
-// controller (ctrlID/looptime/time omitted when zero, Params in order);
+// controller (ctrlID omitted when empty, looptime/time when zero, Params in order);
 // Parse reads them back into an equal BGCtrlDefs, except for values that
 // contain ';' or a line break.
 func Serialize(w io.Writer, s Stage) error {
@@ -86,7 +86,7 @@ func Serialize(w io.Writer, s Stage) error {
 // writeBGCtrlDefs writes every group as "[BGCtrlDef <name>]" (no trailing
 // name when empty) followed by its controllers as "[BGCtrl <n>]", n being
 // the controller's 1-based index in its group (Parse ignores the name).
-// ctrlID, looptime and time are omitted when zero, matching Parse's absent
+// ctrlID is omitted when empty, looptime and time when zero, matching Parse's absent
 // default; Params follow in order.
 func writeBGCtrlDefs(w io.Writer, defs []BGCtrlDef) error {
 	var b strings.Builder
@@ -96,12 +96,12 @@ func writeBGCtrlDefs(w io.Writer, defs []BGCtrlDef) error {
 			b.WriteString(" " + def.Name)
 		}
 		b.WriteString("]\n")
-		writeBGCtrlInt(&b, "ctrlID", def.CtrlID)
+		writeBGCtrlIDs(&b, def.CtrlIDs)
 		writeBGCtrlInt(&b, "looptime", def.LoopTime)
 		b.WriteString("\n")
 		for i, c := range def.Controllers {
 			fmt.Fprintf(&b, "[BGCtrl %d]\ntype = %s\n", i+1, formatBGCtrlValue(c.Type))
-			writeBGCtrlInt(&b, "ctrlID", c.CtrlID)
+			writeBGCtrlIDs(&b, c.CtrlIDs)
 			writeBGCtrlInt(&b, "time", c.Time)
 			for _, p := range c.Params {
 				fmt.Fprintf(&b, "%s = %s\n", p.Key, formatBGCtrlValue(p.Value))
@@ -113,6 +113,13 @@ func writeBGCtrlDefs(w io.Writer, defs []BGCtrlDef) error {
 		return fmt.Errorf("stage: writing BGCtrlDef sections: %w", err)
 	}
 	return nil
+}
+
+// writeBGCtrlIDs writes a "ctrlID" line, omitted when the list is empty.
+func writeBGCtrlIDs(b *strings.Builder, ids []int) {
+	if len(ids) > 0 {
+		fmt.Fprintf(b, "ctrlID = %s\n", formatCtrlIDs(ids))
+	}
 }
 
 func writeBGCtrlInt(b *strings.Builder, key string, n int) {

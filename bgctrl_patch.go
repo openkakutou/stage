@@ -252,7 +252,7 @@ func patchBGCtrlDefs(original []byte, baseline, edited Stage) ([]byte, bool) {
 			return nil, false
 		}
 		edits.patchSection(g.section, [][3]string{
-			{"ctrlID", strconv.Itoa(bg.CtrlID), strconv.Itoa(eg.CtrlID)},
+			{"ctrlID", formatCtrlIDs(bg.CtrlIDs), formatCtrlIDs(eg.CtrlIDs)},
 			{"looptime", strconv.Itoa(bg.LoopTime), strconv.Itoa(eg.LoopTime)},
 		}, nil, nil)
 		for ci, bc := range bg.Controllers {
@@ -262,7 +262,7 @@ func patchBGCtrlDefs(original []byte, baseline, edited Stage) ([]byte, bool) {
 			}
 			edits.patchSection(g.ctrls[ci], [][3]string{
 				{"type", bc.Type, ec.Type},
-				{"ctrlID", strconv.Itoa(bc.CtrlID), strconv.Itoa(ec.CtrlID)},
+				{"ctrlID", formatCtrlIDs(bc.CtrlIDs), formatCtrlIDs(ec.CtrlIDs)},
 				{"time", strconv.Itoa(bc.Time), strconv.Itoa(ec.Time)},
 			}, bc.Params, ec.Params)
 		}

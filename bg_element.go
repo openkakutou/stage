@@ -38,7 +38,7 @@ type BGElement struct {
 	// "[BG floor]" header (.def "[BG <name>]" section header).
 	Name string `json:"name"`
 	// ID is this element's "id" key, the number BGCtrl controllers target
-	// through their ctrlID; 0 when absent.
+	// through their ctrlID; 0 when absent, which an explicit ctrlID 0 targets.
 	ID int `json:"id"`
 	// Type selects how this element is drawn and animated (.def BG
 	// element "type").

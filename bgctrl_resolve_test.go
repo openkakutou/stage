@@ -2,6 +2,7 @@ package stage
 
 import (
 	"math"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -239,7 +240,7 @@ func TestResolveBGCtrlState_HugeTickWrapsLikeItsRemainder(t *testing.T) {
 func TestResolveBGCtrlState_GroupWithoutControllersChangesNothing(t *testing.T) {
 	s := Stage{
 		Elements:   []BGElement{{Name: "e", ID: 7}},
-		BGCtrlDefs: []BGCtrlDef{{Name: "Empty", CtrlID: 7, LoopTime: 5}},
+		BGCtrlDefs: []BGCtrlDef{{Name: "Empty", CtrlIDs: []int{7}, LoopTime: 5}},
 	}
 	got := ResolveBGCtrlState(s, 3)
 	want := BGLayerState{Name: "e", Visible: true, Enabled: true, AnimAction: -1}
@@ -446,8 +447,8 @@ func TestResolveBGCtrlState_UnparsableTimeListLeavesDefaults(t *testing.T) {
 func TestResolveBGCtrlState_ControllerCtrlIDWinsOverNonzeroGroupCtrlID(t *testing.T) {
 	s := Stage{
 		Elements: []BGElement{{Name: "one", ID: 1}, {Name: "two", ID: 2}},
-		BGCtrlDefs: []BGCtrlDef{{CtrlID: 1, Controllers: []BGCtrl{
-			{Type: "visible", CtrlID: 2, Params: params("value", "0")},
+		BGCtrlDefs: []BGCtrlDef{{CtrlIDs: []int{1}, Controllers: []BGCtrl{
+			{Type: "visible", CtrlIDs: []int{2}, Params: params("value", "0")},
 		}}},
 	}
 	got := ResolveBGCtrlState(s, 1)
@@ -485,10 +486,10 @@ func TestParse_RealVisibleStage_ReadsIDsGroupsAndControllers(t *testing.T) {
 		t.Fatalf("BGCtrlDefs = %d, want 50", len(s.BGCtrlDefs))
 	}
 	g := s.BGCtrlDefs[49]
-	if g.Name != "Back" || g.CtrlID != 50 || g.LoopTime != 201 || len(g.Controllers) != 2 {
+	if g.Name != "Back" || !reflect.DeepEqual(g.CtrlIDs, []int{50}) || g.LoopTime != 201 || len(g.Controllers) != 2 {
 		t.Errorf("last group = %+v, want Back ctrlid 50 looptime 201 with 2 controllers", g)
 	}
-	if c := g.Controllers[1]; c.Type != "visible" || c.Time != 200 || c.CtrlID != 50 {
+	if c := g.Controllers[1]; c.Type != "visible" || c.Time != 200 || !reflect.DeepEqual(c.CtrlIDs, []int{50}) {
 		t.Errorf("last controller = %+v, want visible time 200 ctrlid 50", c)
 	}
 }
@@ -553,4 +554,283 @@ func TestResolveBGCtrlState_OverflowingOffsetStaysFinite(t *testing.T) {
 	if got != math.MaxFloat64 {
 		t.Errorf("OffsetX = %v, want it clamped to MaxFloat64", got)
 	}
+}
+
+// hiddenFlags resolves s at tick 1 and returns, per element, whether it is hidden.
+func hiddenFlags(s Stage) []bool {
+	var hidden []bool
+	for _, st := range ResolveBGCtrlState(s, 1) {
+		hidden = append(hidden, !st.Visible)
+	}
+	return hidden
+}
+
+// targetingStage has elements with ids 1, 2, none (0) and 3, and one
+// "visible value 0" controller in a group, the lists being the variable.
+func targetingStage(group, own []int) Stage {
+	return Stage{
+		Elements: []BGElement{{Name: "a", ID: 1}, {Name: "b", ID: 2}, {Name: "c"}, {Name: "d", ID: 3}},
+		BGCtrlDefs: []BGCtrlDef{{CtrlIDs: group, Controllers: []BGCtrl{
+			{Type: "visible", CtrlIDs: own, Params: params("value", "0")},
+		}}},
+	}
+}
+
+func TestResolveBGCtrlState_Targeting(t *testing.T) {
+	cases := map[string]struct {
+		group, own []int
+		want       []bool // hidden: a(1), b(2), c(no id), d(3)
+	}{
+		"list targets its members":                      {[]int{1, 3}, nil, []bool{true, false, false, true}},
+		"minus one targets every element":               {[]int{-1}, nil, []bool{true, true, true, true}},
+		"absent list targets every element":             {nil, nil, []bool{true, true, true, true}},
+		"explicit zero targets id-0 elements":           {[]int{0}, nil, []bool{false, false, true, false}},
+		"controller list overrides the group":           {[]int{1, 3}, []int{2}, []bool{false, true, false, false}},
+		"controller minus one overrides group":          {[]int{1}, []int{-1}, []bool{true, true, true, true}},
+		"group list inherited without own list":         {[]int{1}, nil, []bool{true, false, false, false}},
+		"minus one inside a longer list is no wildcard": {[]int{-1, 2}, nil, []bool{false, true, false, false}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := hiddenFlags(targetingStage(c.group, c.own)); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("hidden = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// sinStage has one element with id 1 and one with id 2, and a group
+// targeting id 1 only.
+func sinStage(loop int, cs ...BGCtrl) Stage {
+	return Stage{
+		Elements:   []BGElement{{Name: "one", ID: 1}, {Name: "two", ID: 2}},
+		BGCtrlDefs: []BGCtrlDef{{CtrlIDs: []int{1}, LoopTime: loop, Controllers: cs}},
+	}
+}
+
+func sinCtrl(typ string, time int, value string) BGCtrl {
+	return BGCtrl{Type: typ, Time: time, Params: params("value", value)}
+}
+
+// wantOffsets fails unless the element's offsets at tick are (x, y) within 1e-6.
+func wantOffsets(t *testing.T, s Stage, elem, tick int, x, y float64) {
+	t.Helper()
+	got := ResolveBGCtrlState(s, tick)[elem]
+	if math.Abs(got.OffsetX-x) > 1e-6 || math.Abs(got.OffsetY-y) > 1e-6 {
+		t.Errorf("tick %d: offset = (%v, %v), want (%v, %v)", tick, got.OffsetX, got.OffsetY, x, y)
+	}
+}
+
+// Amplitude 8, period 420 (hand arithmetic: sin(2*pi*e/420) with e = 105 is
+// sin(pi/2) = 1, e = 35 is sin(pi/6) = 0.5, e = 315 is sin(3*pi/2) = -1).
+func TestResolveBGCtrlState_SinY_OscillatesFromItsFiringTick(t *testing.T) {
+	s := sinStage(0, sinCtrl("siny", 10, "8,420,0"))
+	wantOffsets(t, s, 0, 9, 0, 0)    // not fired yet
+	wantOffsets(t, s, 0, 10, 0, 0)   // e = 0: sin(0)
+	wantOffsets(t, s, 0, 45, 0, 4)   // e = 35
+	wantOffsets(t, s, 0, 115, 0, 8)  // e = 105
+	wantOffsets(t, s, 0, 325, 0, -8) // e = 315
+	wantOffsets(t, s, 1, 115, 0, 0)  // element id 2 is not targeted
+}
+
+func TestResolveBGCtrlState_SinX_MovesOnlyOffsetX(t *testing.T) {
+	s := sinStage(0, sinCtrl("sinx", 0, "6,360,0"))
+	wantOffsets(t, s, 0, 90, 6, 0) // e = 90: 6*sin(pi/2)
+}
+
+// "10,100,25": time offset 25 of 100 gives start time 25. At the firing tick
+// sin(2*pi*25/100) = sin(pi/2) = 1; 25 ticks later sintime = 50, sin(pi) = 0;
+// 50 ticks later sintime = 75, sin(3*pi/2) = -1; 75 ticks later sintime
+// wraps to 0.
+func TestResolveBGCtrlState_SinX_StartsAtTheTimeOffset(t *testing.T) {
+	s := sinStage(0, sinCtrl("sinx", 5, "10,100,25"))
+	wantOffsets(t, s, 0, 5, 10, 0)
+	wantOffsets(t, s, 0, 30, 0, 0)
+	wantOffsets(t, s, 0, 55, -10, 0)
+	wantOffsets(t, s, 0, 80, 0, 0)
+	wantOffsets(t, s, 0, 105, 10, 0) // sintime wrapped back to 25
+}
+
+// A negative time offset -25 of 100: phase -0.25, start -25, plus the period
+// gives 75; sin(2*pi*75/100) = sin(3*pi/2) = -1.
+func TestResolveBGCtrlState_SinX_NegativeTimeOffsetWrapsIntoThePeriod(t *testing.T) {
+	s := sinStage(0, sinCtrl("sinx", 0, "10,100,-25"))
+	wantOffsets(t, s, 0, 0, -10, 0)
+}
+
+func TestResolveBGCtrlState_SinX_NoOffsetWhenPeriodIsZeroOrNegative(t *testing.T) {
+	for _, value := range []string{"8,0,0", "8,-40,0", "8"} {
+		s := sinStage(0, sinCtrl("sinx", 0, value))
+		wantOffsets(t, s, 0, 10, 0, 0)
+	}
+}
+
+// The int part of the first value is 0 ("0.5"), so the period is forced to 0
+// (stage.go:1974-1976) although 0.5 is a nonzero amplitude.
+func TestResolveBGCtrlState_SinX_ZeroIntegerAmplitudeForcesPeriodToZero(t *testing.T) {
+	s := sinStage(0, sinCtrl("sinx", 0, "0.5,40,0"))
+	wantOffsets(t, s, 0, 10, 0, 0)
+}
+
+// Group looptime 100 restarts the controller (time 0) at tick 100. Period 40:
+// tick 110 has e = 10 after the restart, 8*sin(pi/2) = 8, whereas an
+// unrestarted sine would be at sintime 110 mod 40 = 30, 8*sin(3*pi/2) = -8.
+func TestResolveBGCtrlState_SinX_RestartsWithTheGroupLoop(t *testing.T) {
+	s := sinStage(100, sinCtrl("sinx", 0, "8,40,0"))
+	wantOffsets(t, s, 0, 10, 8, 0)
+	wantOffsets(t, s, 0, 110, 8, 0)
+}
+
+// The later fired controller wins: at tick 30 the "3,40,0" one fired 10
+// ticks ago, 3*sin(pi/2) = 3 (the first would give 8*sin(2*pi*25/40) != 3).
+func TestResolveBGCtrlState_SinX_LatestFiredWins(t *testing.T) {
+	s := sinStage(0, sinCtrl("sinx", 20, "3,40,0"), sinCtrl("sinx", 5, "8,40,0"))
+	wantOffsets(t, s, 0, 30, 3, 0)
+}
+
+// A time list "10,12" is active on ticks 10 and 11, so the sine last
+// restarted at tick 11: at tick 20, e = 9 and 8*sin(2*pi*9/40) = 8*sin(81 deg)
+// = 8*0.9876883405951378.
+func TestResolveBGCtrlState_SinX_TimeWindowRestartsOnEveryActiveTick(t *testing.T) {
+	c := BGCtrl{Type: "sinx", Params: params("time", "10,12", "value", "8,40,0")}
+	wantOffsets(t, sinStage(0, c), 0, 20, 7.901506724761102, 0)
+}
+
+func TestResolveBGCtrlState_SinX_AddsToThePositionOffset(t *testing.T) {
+	s := sinStage(0,
+		BGCtrl{Type: "posset", Params: params("x", "100")},
+		sinCtrl("sinx", 10, "8,40,0"),
+	)
+	wantOffsets(t, s, 0, 20, 108, 0) // e = 10: 100 + 8*sin(pi/2)
+}
+
+// parseRealSinStage parses the unmodified real stage "Shield Helicarrier".
+// Reading its text by hand, its first group is
+//
+//	[BGctrldef 1]            ctrlid = 7,8
+//	[BGCtrl 1 air]           type = enable, time = 0,200,200, value = 1
+//	[BGctrl 1 shake]         type = siny, value = 8,420,0   (no time: fires at tick 0)
+//
+// 33 elements (the first is "pos") carry "id=7", one carries "id=8".
+func parseRealSinStage(t *testing.T) Stage {
+	t.Helper()
+	s, err := Parse(strings.NewReader(string(readTestdataFile(t, "mugen-real-bgctrl-ctrlid-list-sin-stage.def"))))
+	if err != nil {
+		t.Fatalf("parse real fixture: %v", err)
+	}
+	return s
+}
+
+func TestParse_RealCtrlIDListStage_ReadsTheListGroup(t *testing.T) {
+	s := parseRealSinStage(t)
+	g := s.BGCtrlDefs[0]
+	if g.Name != "1" || !reflect.DeepEqual(g.CtrlIDs, []int{7, 8}) || len(g.Controllers) != 2 {
+		t.Fatalf("first group = %+v, want name 1, ctrlid [7 8], 2 controllers", g)
+	}
+	if c := g.Controllers[1]; c.Type != "siny" || c.Time != 0 || c.CtrlIDs != nil {
+		t.Errorf("second controller = %+v, want siny at time 0 without its own ctrlid", c)
+	}
+}
+
+// siny value = 8,420,0: amplitude 8, period 420, start 0, fired at tick 0.
+// Tick 35: sin(2*pi*35/420) = sin(pi/6) = 0.5, so 8*0.5 = 4.
+// Tick 105: sin(2*pi*105/420) = sin(pi/2) = 1, so 8.
+// Only the list group is kept, so no other group's velocity or position
+// controller moves the elements.
+func TestResolveBGCtrlState_RealCtrlIDListStage_ShakesOnlyListedElements(t *testing.T) {
+	s := parseRealSinStage(t)
+	s.BGCtrlDefs = s.BGCtrlDefs[:1]
+	for _, c := range []struct {
+		tick int
+		want float64
+	}{{0, 0}, {35, 4}, {105, 8}} {
+		for i, st := range ResolveBGCtrlState(s, c.tick) {
+			want := 0.0
+			if id := s.Elements[i].ID; id == 7 || id == 8 {
+				want = c.want
+			}
+			if math.Abs(st.OffsetY-want) > 1e-6 || st.OffsetX != 0 {
+				t.Errorf("tick %d, element %q (id %d): offset = (%v, %v), want (0, %v)",
+					c.tick, st.Name, s.Elements[i].ID, st.OffsetX, st.OffsetY, want)
+			}
+		}
+	}
+}
+
+// Ikemen GO reads the integer fields of "value" with readI32ForStage, which
+// stops after a piece containing whitespace (common.go:1150-1166). "5 ,60":
+// the first piece "5 " ends the read, the period stays 0, so no offset.
+// "5, 60 , 30": the period 60 is read but the piece " 60 " ends the read, so
+// the time offset stays 0 and at e = 15 the offset is 5*sin(2*pi*15/60) = 5
+// (reading 30 would start at 30 and give -5).
+func TestResolveBGCtrlState_Sin_IntegerFieldsStopAfterWhitespace(t *testing.T) {
+	wantOffsets(t, sinStage(0, sinCtrl("siny", 0, "5 ,60")), 0, 15, 0, 0)
+	wantOffsets(t, sinStage(0, sinCtrl("siny", 0, "5, 60 , 30")), 0, 15, 0, 5)
+}
+
+// The amplitude is read as Ikemen GO's Atof (common.go:228-): "2.5x" is 2.5.
+// Period 40, e = 10: sin(pi/2) = 1.
+func TestResolveBGCtrlState_Sin_AmplitudeIsReadLeniently(t *testing.T) {
+	wantOffsets(t, sinStage(0, sinCtrl("sinx", 0, "2.5x,40,0")), 0, 10, 2.5, 0)
+}
+
+// Group A's siny fired at tick 100, group B's (later in the file) at tick 10.
+// At tick 150 A fired most recently: e = 50, sintime 10, 8*sin(pi/2) = 8.
+// B would give e = 140, sintime 20, sin(pi) = 0.
+func TestResolveBGCtrlState_Sin_MostRecentlyFiredGroupWins(t *testing.T) {
+	s := Stage{
+		Elements: []BGElement{{Name: "one", ID: 1}},
+		BGCtrlDefs: []BGCtrlDef{
+			{Controllers: []BGCtrl{sinCtrl("siny", 100, "8,40,0")}},
+			{Controllers: []BGCtrl{sinCtrl("siny", 10, "3,40,0")}},
+		},
+	}
+	wantOffsets(t, s, 0, 150, 0, 8)
+}
+
+// Both fire at tick 10: the later group wins the tie; at tick 20, e = 10,
+// 3*sin(pi/2) = 3.
+func TestResolveBGCtrlState_Sin_SameTickTieGoesToTheLaterGroup(t *testing.T) {
+	s := Stage{
+		Elements: []BGElement{{Name: "one", ID: 1}},
+		BGCtrlDefs: []BGCtrlDef{
+			{Controllers: []BGCtrl{sinCtrl("siny", 10, "8,40,0")}},
+			{Controllers: []BGCtrl{sinCtrl("siny", 10, "3,40,0")}},
+		},
+	}
+	wantOffsets(t, s, 0, 20, 0, 3)
+}
+
+// sinx 6,360 and siny 8,420 at tick 105: 6*sin(105 deg) = 6*0.9659258263 =
+// 5.795554958 and 8*sin(pi/2) = 8.
+func TestResolveBGCtrlState_SinXAndSinY_ShareAnElement(t *testing.T) {
+	s := sinStage(0, sinCtrl("sinx", 0, "6,360,0"), sinCtrl("siny", 0, "8,420,0"))
+	wantOffsets(t, s, 0, 105, 5.795554958, 8)
+}
+
+func TestResolveBGCtrlState_SinX_WithoutValueGivesNoOffset(t *testing.T) {
+	wantOffsets(t, sinStage(0, BGCtrl{Type: "sinx"}), 0, 10, 0, 0)
+}
+
+// getBg ignores negative ids (stage.go:1776-1785): elements with id -1 / -2
+// are never targeted by a list, only by an absent list or exactly [-1].
+func TestResolveBGCtrlState_Targeting_NegativeElementIDsMatchNoList(t *testing.T) {
+	s := targetingStage([]int{-1, 2}, nil)
+	s.Elements = []BGElement{{Name: "m1", ID: -1}, {Name: "m2", ID: -2}, {Name: "two", ID: 2}}
+	if got, want := hiddenFlags(s), []bool{false, false, true}; !reflect.DeepEqual(got, want) {
+		t.Errorf("[-1 2]: hidden = %v, want %v", got, want)
+	}
+	s = targetingStage([]int{-2}, nil)
+	s.Elements = []BGElement{{Name: "m2", ID: -2}, {Name: "zero"}}
+	if got, want := hiddenFlags(s), []bool{false, false}; !reflect.DeepEqual(got, want) {
+		t.Errorf("[-2]: hidden = %v, want %v", got, want)
+	}
+}
+
+// Ikemen GO keeps the first occurrence of a repeated key (common.go:1085-1088):
+// "value = 8,40,10" then "value = 3" is amplitude 8, period 40, offset 10.
+// Offset 10 of 40 gives start 10; at e = 0, 8*sin(2*pi*10/40) = 8.
+func TestResolveBGCtrlState_Sin_FirstValueKeyWins(t *testing.T) {
+	c := BGCtrl{Type: "sinx", Params: params("value", "8,40,10", "value", "3")}
+	wantOffsets(t, sinStage(0, c), 0, 0, 8, 0)
 }

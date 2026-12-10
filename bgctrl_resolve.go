@@ -19,7 +19,9 @@ type BGLayerState struct {
 	// effect; true by default.
 	Enabled bool `json:"enabled"`
 	// OffsetX and OffsetY are the position offset added to the element's
-	// start position by posset/posadd/velset/veladd; 0 by default.
+	// start position by posset/posadd/velset/veladd, plus the current sine
+	// offset of a sinx (X) / siny (Y) controller, as Ikemen GO's
+	// offset = pos + sinoffset (stage.go:67-69); 0 by default.
 	OffsetX float64 `json:"offsetX"`
 	OffsetY float64 `json:"offsetY"`
 	// AnimAction is the action number set by an "anim" controller, or -1
@@ -29,13 +31,13 @@ type BGLayerState struct {
 
 // ResolveBGCtrlState resolves, for every element of s (same order as
 // s.Elements), the state its BGCtrl controllers put it in at tick. Pure and
-// total: it never errors or panics. Rules (see decision 012):
+// total: it never errors or panics. Rules (see decisions 012 and 014):
 //
 //   - Group tick t = tick mod LoopTime when LoopTime > 0, else tick; a
 //     negative tick counts as 0.
-//   - A controller targets an element when its effective ID (its own CtrlID
-//     if nonzero, else its group's) is 0 (all elements) or equals the
-//     element's ID.
+//   - A controller targets an element as decided in ctrlTargets: its own
+//     CtrlIDs when non-empty, else its group's; empty or exactly [-1] means
+//     every element, otherwise the elements whose ID is in the list.
 //   - A single "time" T is in effect once t >= T. A "time" list
 //     "start,end,loop" (kept raw in Params) is in effect while
 //     start <= t' < end, t' = t mod loop when loop > 0; an omitted end means
@@ -45,8 +47,8 @@ type BGLayerState struct {
 //     order breaking ties, so the latest one wins for an attribute. Groups
 //     are folded in file order.
 //   - Handled types: visible, enabled (also spelled "enable", as the vendored
-//     fixture does), posset, posadd, velset, veladd, anim.
-//     Anything else, or an unparsable value, is ignored.
+//     fixture does), posset, posadd, velset, veladd, anim, sinx, siny (see
+//     sineWave). Anything else, or an unparsable value, is ignored.
 func ResolveBGCtrlState(s Stage, tick int) []BGLayerState {
 	states := make([]BGLayerState, len(s.Elements))
 	if tick < 0 {
@@ -55,14 +57,23 @@ func ResolveBGCtrlState(s Stage, tick int) []BGLayerState {
 	for i, el := range s.Elements {
 		st := BGLayerState{Name: el.Name, Visible: true, Enabled: true, AnimAction: -1}
 		var dx, dy float64
+		var sines [2]sineWave
 		for _, g := range s.BGCtrlDefs {
-			gx, gy := resolveGroup(&st, g, el.ID, tick)
-			dx += gx
-			dy += gy
+			eff := resolveGroup(&st, g, el.ID, tick)
+			dx += eff.dx
+			dy += eff.dy
+			// The most recently fired wave wins across groups, file order
+			// breaking same-tick ties (bgCtrlAction, stage.go:1829-1856).
+			for axis, w := range eff.sines {
+				if w.set && (!sines[axis].set || w.elapsed <= sines[axis].elapsed) {
+					sines[axis] = w
+				}
+			}
 		}
-		// Velocity displacement rides on top of the folded base position.
-		st.OffsetX = finite(st.OffsetX + dx)
-		st.OffsetY = finite(st.OffsetY + dy)
+		// Velocity displacement and the sine ride on top of the folded base
+		// position.
+		st.OffsetX = finite(st.OffsetX + dx + sines[axisX].offset())
+		st.OffsetY = finite(st.OffsetY + dy + sines[axisY].offset())
 		states[i] = st
 	}
 	return states
@@ -82,20 +93,38 @@ func finite(v float64) float64 {
 	return v
 }
 
-// ctrlTargets reports whether controller c of group g applies to an element
-// whose ID is elemID: the effective ID (c's own if nonzero, else g's) is 0
-// (everything) or equals elemID.
+// ctrlTargets is the one targeting rule (Ikemen GO stage.go:1687-1720 and
+// getBg, stage.go:1776-1785): the ids are the controller's own CtrlIDs when
+// non-empty, else its group's. An empty list, or exactly [-1], targets every
+// element; otherwise only the elements whose ID is in the list. Negative ids
+// match nothing (getBg), and an element without an "id" has ID 0, so an
+// explicit 0 targets those elements (this replaces decision 012's "0 = all").
 func ctrlTargets(g BGCtrlDef, c BGCtrl, elemID int) bool {
-	id := c.CtrlID
-	if id == 0 {
-		id = g.CtrlID
+	ids := c.CtrlIDs
+	if len(ids) == 0 {
+		ids = g.CtrlIDs
 	}
-	return id == 0 || id == elemID
+	if len(ids) == 0 || (len(ids) == 1 && ids[0] == -1) {
+		return true
+	}
+	for _, id := range ids {
+		if id >= 0 && id == elemID {
+			return true
+		}
+	}
+	return false
+}
+
+// groupEffect is what one group adds to an element beyond the base state:
+// the velocity displacement and the sine waves in effect (set per axis).
+type groupEffect struct {
+	dx, dy float64
+	sines  [2]sineWave
 }
 
 // resolveGroup folds the controllers of g that target an element into st at
-// the tick and returns the velocity displacement of that group.
-func resolveGroup(st *BGLayerState, g BGCtrlDef, elemID, tick int) (dx, dy float64) {
+// the tick and returns the group's remaining effect on the element.
+func resolveGroup(st *BGLayerState, g BGCtrlDef, elemID, tick int) groupEffect {
 	t := tick
 	if g.LoopTime > 0 {
 		t = tick % g.LoopTime
@@ -122,7 +151,8 @@ func resolveGroup(st *BGLayerState, g BGCtrlDef, elemID, tick int) (dx, dy float
 	}
 	// A posset restarts the position, so only the displacement since the
 	// latest posset counts.
-	return velocityDisplacement(vel, posStart, t)
+	dx, dy := velocityDisplacement(vel, posStart, t)
+	return groupEffect{dx: dx, dy: dy, sines: latestSines(all, t)}
 }
 
 // ctrlWindow is a controller's activity window on the group tick: in effect
@@ -319,4 +349,117 @@ func velocityAt(vel []timedCtrl, u int) (vx, vy float64) {
 		}
 	}
 	return vx, vy
+}
+
+// Axes of a sine wave: sinx moves X, siny moves Y.
+const (
+	axisX = 0
+	axisY = 1
+)
+
+// sineWave is the sine offset a sinx/siny controller gives one axis of an
+// element, following Ikemen GO (stage.go:40-70 bgAction.action, 1971-1991
+// BT_SinX/BT_SinY): the controller sets sintime to start and the element's
+// next action computes amp*sin(2*pi*sintime/period), then increments
+// sintime modulo the period. elapsed counts the ticks since the last tick
+// the controller was active, so sintime = (start + elapsed) mod period.
+// shortcut: Ikemen GO freezes sintime while the element is disabled
+// (bga.action(b.enabled)); not modelled, upgrade if a stage disables an
+// element mid-sine. positionlink is not modelled either.
+type sineWave struct {
+	set     bool
+	amp     float64
+	period  int
+	start   int
+	elapsed int
+}
+
+// offset is the wave's value; 0 for an unset wave or a period <= 0.
+func (w sineWave) offset() float64 {
+	if !w.set || w.period <= 0 {
+		return 0
+	}
+	sintime := (w.start + w.elapsed) % w.period
+	return w.amp * math.Sin(2*math.Pi*float64(sintime)/float64(w.period))
+}
+
+// latestSines returns, per axis (axisX = sinx, axisY = siny), the wave of the
+// controller that fired last by group tick t, file order breaking ties.
+func latestSines(tcs []timedCtrl, t int) [2]sineWave {
+	var waves [2]sineWave
+	var fired [2]int
+	for _, tc := range tcs {
+		var axis int
+		switch tc.c.Type {
+		case "sinx":
+			axis = axisX
+		case "siny":
+			axis = axisY
+		default:
+			continue
+		}
+		last, ok := tc.w.lastFire(t)
+		if !ok || (waves[axis].set && last < fired[axis]) {
+			continue
+		}
+		fired[axis] = last
+		waves[axis] = sineFromCtrl(tc.c, t-last)
+	}
+	return waves
+}
+
+// sineFromCtrl reads a sinx/siny "value = amplitude, period, timeoffset"
+// (stage.go:1031-1033, 1971-1991). The amplitude is a float, the period and
+// time offset are leniently read integers; the period is forced to 0 when the
+// integer part of the amplitude is 0. The start time is the fractional part
+// of timeoffset/period times the period, shifted into [0, period).
+func sineFromCtrl(c BGCtrl, elapsed int) sineWave {
+	pieces := make([]string, 3)
+	amp := ""
+	for _, p := range c.Params {
+		if p.Key == "value" {
+			copy(pieces, csvPieces(p.Value))
+			// The amplitude is ReadF32: plain comma split, no stop rule
+			// (common.go:1118-1132).
+			amp, _, _ = strings.Cut(p.Value, ",")
+			break // the first occurrence of a repeated key wins (common.go:1085-1088)
+		}
+	}
+	w := sineWave{set: true, elapsed: elapsed, amp: atofLenient(amp)}
+	if atoiLenient(pieces[0]) == 0 {
+		return w
+	}
+	w.period = atoiLenient(pieces[1])
+	if w.period <= 0 {
+		return w
+	}
+	phase := float32(atoiLenient(pieces[2])) / float32(w.period)
+	w.start = int((phase - float32(int32(phase))) * float32(w.period))
+	if w.start < 0 {
+		w.start += w.period
+	}
+	return w
+}
+
+// lastFire is the latest group tick, at most t and within the current loop
+// period, where the controller is active in the sense of Ikemen GO's
+// bgCtrlAction (stage.go:1829-1856): a window with an end is active on
+// start <= u < end; without an end (a single "time", as Ikemen GO sets
+// end = start) it fires only at start. ok is false when it has not fired yet.
+func (w ctrlWindow) lastFire(t int) (last int, ok bool) {
+	base, local := 0, t
+	if w.loop > 0 {
+		base, local = t-t%w.loop, t%w.loop
+	}
+	if local < w.start {
+		return 0, false
+	}
+	if w.end < 0 {
+		return base + w.start, true
+	}
+	last = min(local, w.end-1)
+	if last < w.start {
+		return 0, false
+	}
+	return base + last, true
 }

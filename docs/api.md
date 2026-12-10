@@ -35,7 +35,7 @@ tolerated and ignored rather than rejected:
 | `[Model]` | `Model` — Ikemen GO's 3D model placement/lighting settings |
 | `[Scaling]` | `Scaling` — Ikemen GO's 3D perspective-scaling settings |
 | `[BG <name>]` (one per layer) | An entry in `Elements`, matched case-insensitively |
-| `[BGCtrlDef <name>]` + following `[BGCtrl <n>]` blocks | An entry in `BGCtrlDefs` (typed `type`/`ctrlID`/`time`/`looptime`, other keys raw in `Params`; written by `Serialize`, and an edit to only these entries is patched in place by `SerializeDef`) |
+| `[BGCtrlDef <name>]` + following `[BGCtrl <n>]` blocks | An entry in `BGCtrlDefs` (typed `type`/`ctrlID` (a list, `CtrlIDs`)/`time`/`looptime`, other keys raw in `Params`; written by `Serialize`, and an edit to only these entries is patched in place by `SerializeDef`) |
 | `[Begin Action N]` (one per animated layer's frame sequence) | An entry in `Animations`, keyed by action number — can appear anywhere in the file, not necessarily next to the element(s) referencing it |
 
 `BGdef.ModelFile`, `[Model]`, `[Scaling]`, and the 3D-only `[Camera]`/
@@ -300,8 +300,11 @@ Returns, per element of `s.Elements` (same order), the state its `BGCtrl`
 controllers put it in at `tick`: `Name`, `Visible` and `Enabled` (default
 true), `OffsetX`/`OffsetY` (default 0), `AnimAction` (-1 = no override).
 Handled controller types: `visible`, `enabled` (also spelled `enable`), `posset`, `posadd`, `velset`,
-`veladd`, `anim`; others and unparsable values are ignored. A group's tick is
-`tick mod LoopTime` when `LoopTime > 0`; a controller targets elements whose
-`ID` equals its effective `ctrlID` (its own, else its group's; 0 = all).
+`veladd`, `anim`, `sinx`, `siny` (a sine added to `OffsetX`/`OffsetY`); others
+and unparsable values are ignored. A group's tick is
+`tick mod LoopTime` when `LoopTime > 0`; a controller targets the elements
+whose `ID` is in its effective `ctrlID` list (its own when non-empty, else its
+group's); an empty list or exactly `-1` targets every element, and an explicit
+`0` targets the elements without an `id`.
 Controllers in effect fold in the chronological order they last fired (file
-order breaks ties). Never errors or panics. Full rules: decision `012`.
+order breaks ties). Never errors or panics. Full rules: decisions `012` and `014`.

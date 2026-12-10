@@ -4,13 +4,14 @@ Test fixtures for this repo's `.def` stage parser (backlog item 007): real vendo
 
 ## Source
 
-The real files below are vendored, unmodified real-world stage `.def` files from a
-local Ikemen GO frontend install's `stages/` directory (see
+The real files below are vendored, unmodified real-world stage `.def` files,
+most from a local Ikemen GO frontend install's `stages/` directory (the
+exceptions say so in their own entry; see
 `.vibe/fixture-sources.md`'s "Local real-stage corpus" section for where
 that corpus lives and how to point the corpus-scan test at it). Unlike
 `sff`'s own `testdata/files/*.sff`, these are not trimmed down — a real
-stage `.def` is already small plain text (under 100 lines), so the whole
-file is vendored as-is rather than extracting a minimal subset.
+stage `.def` is plain text, so the whole file is vendored as-is rather than
+extracting a minimal subset.
 
 ## `mugen-2d-stage.def`
 
@@ -48,6 +49,16 @@ corpus"). Real BG controllers (backlog item 016): 50 BG elements with `ID =
 lowercase `ctrlid = N` and `looptime = 201`, holding two `type = Visible`
 controllers (`time = 4(N-1)` value 1, `time = 4N` value 0). Used to pin
 `ResolveBGCtrlState` against values derived by hand from the file text.
+
+## `mugen-real-bgctrl-ctrlid-list-sin-stage.def`
+
+`Shield_Helicarrier.def` ("Shield Helicarrier", Comic Fighters), copied
+unmodified from a local MUGEN game folder (see `.vibe/fixture-sources.md`);
+the 1012-line file is vendored whole, as the rule below says, not trimmed.
+Its first group is `[BGctrldef 1]` with `ctrlid = 7,8` (a list, the shape
+that used to fail the parse) holding an `enable` controller and a `siny`
+controller `value = 8,420,0`. Used to pin list targeting and the sine offset
+against values derived by hand from the file text (backlog item 019).
 
 ## `ikemen-training-stage.def`
 

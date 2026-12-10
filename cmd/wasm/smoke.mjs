@@ -198,8 +198,8 @@ assert(afterAnimResult.error === null, "module still works after the resolveAnim
 // --- resolveBGCtrlState: controller-driven layer state over several ticks ---
 const ctrlStage = {
 	elements: [{ name: "a", id: 1 }, { name: "b", id: 2 }],
-	bgCtrlDefs: [{ name: "g", ctrlId: 1, loopTime: 100, controllers: [
-		{ type: "visible", ctrlId: 0, time: 30, params: [{ key: "value", value: "0" }] },
+	bgCtrlDefs: [{ name: "g", ctrlIds: [1], loopTime: 100, controllers: [
+		{ type: "visible", ctrlIds: [], time: 30, params: [{ key: "value", value: "0" }] },
 	] }],
 };
 const ctrlResult = globalThis.OpenKakutouStage.resolveBGCtrlState(

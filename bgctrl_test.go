@@ -30,9 +30,9 @@ add = 10, 20, 30
 		t.Fatalf("unexpected error: %v", err)
 	}
 	want := []BGCtrlDef{{
-		Name: "intro", CtrlID: 7, LoopTime: 120,
+		Name: "intro", CtrlIDs: []int{7}, LoopTime: 120,
 		Controllers: []BGCtrl{
-			{Type: "visible", CtrlID: 3, Time: 10, Params: []BGCtrlParam{{Key: "value", Value: "0"}, {Key: "foo", Value: "bar"}}},
+			{Type: "visible", CtrlIDs: []int{3}, Time: 10, Params: []BGCtrlParam{{Key: "value", Value: "0"}, {Key: "foo", Value: "bar"}}},
 			{Type: "palfx", Time: 20, Params: []BGCtrlParam{{Key: "add", Value: "10, 20, 30"}}},
 		},
 	}}
@@ -66,7 +66,7 @@ visible = 1
 		a.Controllers[0].Params[0] != (BGCtrlParam{Key: "visible", Value: "0"}) {
 		t.Errorf("first def wrong: %+v", a)
 	}
-	if b.Name != "second" || len(b.Controllers) != 1 || b.Controllers[0].CtrlID != 2 || b.Controllers[0].Type != "visible" {
+	if b.Name != "second" || len(b.Controllers) != 1 || !reflect.DeepEqual(b.Controllers[0].CtrlIDs, []int{2}) || b.Controllers[0].Type != "visible" {
 		t.Errorf("second def wrong: %+v", b)
 	}
 	if len(s.Elements) != 0 {
@@ -114,7 +114,6 @@ func TestParse_BGCtrl_InvalidIntegers_ReturnLineNumberedError(t *testing.T) {
 	cases := map[string]struct{ src, want string }{
 		"time":     {"[BGCtrlDef x]\n[BGCtrl 1]\ntype = Visible\ntime = abc\n", `stage: line 4: invalid time "abc"`},
 		"looptime": {"[BGCtrlDef x]\nlooptime = zz\n", `stage: line 2: invalid looptime "zz"`},
-		"ctrlid":   {"[BGCtrlDef x]\n[BGCtrl 1]\nctrlID = 1,2\n", `stage: line 3: invalid ctrlid "1,2"`},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -166,20 +165,12 @@ func TestParse_BGCtrl_StrictIntegers_RejectDecimal(t *testing.T) {
 	for name, src := range map[string]string{
 		"time":     "[BGCtrlDef x]\n[BGCtrl 1]\ntime = 10.5\n",
 		"looptime": "[BGCtrlDef x]\nlooptime = 10.5\n",
-		"ctrlid":   "[BGCtrlDef x]\nctrlID = 10.5\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := Parse(strings.NewReader(src)); err == nil {
 				t.Error("expected error for 10.5")
 			}
 		})
-	}
-}
-
-func TestParse_BGCtrlDef_InvalidGroupCtrlID_ReturnsLineNumberedError(t *testing.T) {
-	_, err := Parse(strings.NewReader("[BGCtrlDef x]\nctrlID = 1,2\n"))
-	if err == nil || !strings.HasPrefix(err.Error(), `stage: line 2: invalid ctrlid "1,2"`) {
-		t.Errorf("err = %v", err)
 	}
 }
 
@@ -356,5 +347,84 @@ func TestSerializeDef_DoesNotMutateCallerStage(t *testing.T) {
 	want, _ := Parse(strings.NewReader(allCollectionsSrc))
 	if !reflect.DeepEqual(s, want) {
 		t.Errorf("caller Stage mutated:\n%+v\nwant\n%+v", s, want)
+	}
+}
+
+// ctrlIDsOf parses a one-group, one-controller stage whose group and
+// controller both carry "ctrlID = <value>", returning both parsed lists.
+func ctrlIDsOf(t *testing.T, value string) (group, ctrl []int) {
+	t.Helper()
+	s, err := Parse(strings.NewReader("[BGCtrlDef g]\nctrlID = " + value + "\n[BGCtrl 1]\ntype = visible\nctrlID = " + value + "\n"))
+	if err != nil {
+		t.Fatalf("ctrlID = %q must never fail parsing, got %v", value, err)
+	}
+	return s.BGCtrlDefs[0].CtrlIDs, s.BGCtrlDefs[0].Controllers[0].CtrlIDs
+}
+
+// Expected lists follow Ikemen GO's readI32CsvForStage + Atoi (common.go).
+func TestParse_BGCtrlCtrlIDs_ReadsLenientCommaList(t *testing.T) {
+	cases := map[string]struct {
+		value string
+		want  []int
+	}{
+		"single":                 {"7", []int{7}},
+		"pair":                   {"7,8", []int{7, 8}},
+		"spaces after commas":    {"1, 2, 3", []int{1, 2, 3}},
+		"minus one":              {"-1", []int{-1}},
+		"explicit plus sign":     {"+4", []int{4}},
+		"trailing garbage":       {"3x", []int{3}},
+		"not a number":           {"abc", []int{0}},
+		"empty pieces skipped":   {"1,,2", []int{1, 2}},
+		"stops after whitespace": {"1, 2 3, 4", []int{1, 2}},
+		"space before comma":     {"3 , 4", []int{3}},
+		"more than ten":          {"1,2,3,4,5,6,7,8,9,10,11,12", []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			group, ctrl := ctrlIDsOf(t, c.value)
+			if !reflect.DeepEqual(group, c.want) {
+				t.Errorf("group CtrlIDs = %#v, want %#v", group, c.want)
+			}
+			if !reflect.DeepEqual(ctrl, c.want) {
+				t.Errorf("controller CtrlIDs = %#v, want %#v", ctrl, c.want)
+			}
+		})
+	}
+}
+
+func TestParse_BGCtrlCtrlIDs_AbsentOrEmptyIsNil(t *testing.T) {
+	for _, value := range []string{"", " , ,"} {
+		group, ctrl := ctrlIDsOf(t, value)
+		if group != nil || ctrl != nil {
+			t.Errorf("ctrlID = %q: got %#v and %#v, want nil", value, group, ctrl)
+		}
+	}
+	s, err := Parse(strings.NewReader("[BGCtrlDef g]\nlooptime = 5\n[BGCtrl 1]\ntype = visible\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.BGCtrlDefs[0].CtrlIDs != nil || s.BGCtrlDefs[0].Controllers[0].CtrlIDs != nil {
+		t.Errorf("absent key must leave CtrlIDs nil, got %+v", s.BGCtrlDefs[0])
+	}
+}
+
+func TestParse_BGCtrlCtrlIDs_SignAloneOrSpacedReadsZero(t *testing.T) {
+	for value, want := range map[string][]int{"-": {0}, "- 3": {0}} {
+		group, _ := ctrlIDsOf(t, value)
+		if !reflect.DeepEqual(group, want) {
+			t.Errorf("ctrlID = %q: got %#v, want %#v", value, group, want)
+		}
+	}
+}
+
+func TestBGCtrl_JSON_CtrlIDsKeyIsAnArrayOrNull(t *testing.T) {
+	out, err := json.Marshal(BGCtrlDef{CtrlIDs: []int{7, 8}, Controllers: []BGCtrl{{Type: "visible"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"ctrlIds":[7,8]`, `"ctrlIds":null`} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("%s missing from %s", want, out)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // BGCtrlDef is one "[BGCtrlDef <name>]" group of a stage .def file: a named
@@ -13,9 +14,11 @@ import (
 type BGCtrlDef struct {
 	// Name is the text after "BGCtrlDef" in the section header (may be empty).
 	Name string `json:"name"`
-	// CtrlID is the group's "ctrlID" key; 0 when absent. A single integer
-	// only: comma-separated lists are not supported.
-	CtrlID int `json:"ctrlId"`
+	// CtrlIDs is the group's "ctrlID" key, a comma-separated list of the
+	// BG element ids its controllers target; nil when the key is absent or
+	// empty. Read as Ikemen GO does (see parseCtrlIDs); how a list selects
+	// elements is documented on ResolveBGCtrlState.
+	CtrlIDs []int `json:"ctrlIds"`
 	// LoopTime is the group's "looptime" key; 0 when absent.
 	LoopTime int `json:"loopTime"`
 	// Controllers are the group's "[BGCtrl <n>]" blocks, in file order.
@@ -27,8 +30,9 @@ type BGCtrl struct {
 	// Type is the block's "type" key, lowercased ("visible", "palfx", ...).
 	// Unknown types are kept as-is, never dropped.
 	Type string `json:"type"`
-	// CtrlID is the block's "ctrlID" key; 0 when absent.
-	CtrlID int `json:"ctrlId"`
+	// CtrlIDs is the block's "ctrlID" key, parsed like BGCtrlDef.CtrlIDs;
+	// nil when absent or empty. A non-empty list replaces the group's.
+	CtrlIDs []int `json:"ctrlIds"`
 	// Time is the block's "time" key; 0 when absent, or when written as a
 	// comma-separated list (kept raw in Params under "time").
 	Time int `json:"time"`
@@ -80,6 +84,95 @@ func parseBGCtrlInt(key, value string, lineNumber int) (int, error) {
 	return n, nil
 }
 
+// parseCtrlIDs reads a "ctrlID" value as Ikemen GO's readI32CsvForStage
+// (common.go:1211-1223): split on commas, drop leading whitespace, skip
+// empty pieces, read each with the lenient atoiLenient, and stop after the
+// first piece that contains whitespace. It never fails; an empty result is
+// nil.
+// shortcut: no cap on the number of ids (Ikemen GO has none, MUGEN documents
+// 10), see decision 014.
+func parseCtrlIDs(value string) []int {
+	var ids []int
+	for _, piece := range csvPieces(value) {
+		if piece != "" {
+			ids = append(ids, atoiLenient(piece))
+		}
+	}
+	return ids
+}
+
+// csvPieces splits value on commas the way Ikemen GO reads integer lists
+// (readI32CsvForStage, readI32ForStage; common.go:1150-1166, 1211-1223):
+// leading whitespace of each piece is dropped, empty pieces are kept so
+// positions hold, and the list ends after the first piece that contains
+// whitespace.
+func csvPieces(value string) []string {
+	var pieces []string
+	for _, piece := range strings.Split(value, ",") {
+		piece = strings.TrimLeftFunc(piece, unicode.IsSpace)
+		pieces = append(pieces, piece)
+		if strings.IndexFunc(piece, unicode.IsSpace) >= 0 {
+			break
+		}
+	}
+	return pieces
+}
+
+// atofLenient mirrors Ikemen GO's Atof (common.go:228-): an optional sign,
+// then leading digits with at most one decimal point; anything else stops
+// the read, so "2.5x" is 2.5 and "abc" is 0.
+// shortcut: an exponent ("1e2") is not read, upgrade if a real stage uses one.
+func atofLenient(s string) float64 {
+	s = strings.TrimSpace(s)
+	end := 0
+	if strings.HasPrefix(s, "-") || strings.HasPrefix(s, "+") {
+		end = 1
+	}
+	dot := false
+	for end < len(s) && (s[end] >= '0' && s[end] <= '9' || (s[end] == '.' && !dot)) {
+		dot = dot || s[end] == '.'
+		end++
+	}
+	f, err := strconv.ParseFloat(s[:end], 64)
+	if err != nil {
+		return 0
+	}
+	return f
+}
+
+// atoiLenient mirrors Ikemen GO's Atoi (common.go:191-): an optional sign,
+// then leading digits; anything else stops the read, so "3x" is 3 and "abc"
+// is 0. Unlike Ikemen GO the result is not clamped to the int32 range.
+// shortcut: digits beyond int overflow wrap, upgrade if a real file needs it.
+func atoiLenient(s string) int {
+	s = strings.TrimSpace(s)
+	negative := strings.HasPrefix(s, "-")
+	if negative || strings.HasPrefix(s, "+") {
+		s = s[1:]
+	}
+	n := 0
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			break
+		}
+		n = n*10 + int(r-'0')
+	}
+	if negative {
+		return -n
+	}
+	return n
+}
+
+// formatCtrlIDs renders a ctrlID list comma-separated, as written for a
+// changed list; empty for nil.
+func formatCtrlIDs(ids []int) string {
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = strconv.Itoa(id)
+	}
+	return strings.Join(parts, ", ")
+}
+
 // parseBGCtrlDefKey applies one key=value pair of a "[BGCtrlDef]" section.
 func parseBGCtrlDefKey(def *BGCtrlDef, key, value string, lineNumber int) error {
 	lower := strings.ToLower(key)
@@ -91,11 +184,7 @@ func parseBGCtrlDefKey(def *BGCtrlDef, key, value string, lineNumber int) error 
 		}
 		def.LoopTime = n
 	case "ctrlid":
-		n, err := parseBGCtrlInt(lower, value, lineNumber)
-		if err != nil {
-			return err
-		}
-		def.CtrlID = n
+		def.CtrlIDs = parseCtrlIDs(value)
 	}
 	return nil
 }
@@ -119,11 +208,7 @@ func parseBGCtrlKey(c *BGCtrl, key, value string, lineNumber int) error {
 		}
 		c.Time = n
 	case "ctrlid":
-		n, err := parseBGCtrlInt(lower, value, lineNumber)
-		if err != nil {
-			return err
-		}
-		c.CtrlID = n
+		c.CtrlIDs = parseCtrlIDs(value)
 	default:
 		c.Params = append(c.Params, BGCtrlParam{Key: lower, Value: value})
 	}

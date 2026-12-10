@@ -53,13 +53,13 @@ One `[BG element_name]` section. `Type` selects which subset of fields is meanin
 Defined in: `bg_element.go`
 
 ## BGLayerState
-A BG element's controller-driven state at one tick, returned by `ResolveBGCtrlState` (one per element, in element order; see `.vibe/decisions/012-resolve-bgctrl-state-timing-and-targeting.md`).
+A BG element's controller-driven state at one tick, returned by `ResolveBGCtrlState` (one per element, in element order; see `.vibe/decisions/012-resolve-bgctrl-state-timing-and-targeting.md` and `.vibe/decisions/014-bgctrl-ctrlid-lists-and-sine-controllers.md`).
 
 | Field | Type | Notes |
 |---|---|---|
 | Name | string | the element's section name |
 | Visible, Enabled | bool | true by default; set by `visible` / `enabled` controllers |
-| OffsetX, OffsetY | float64 | added to the element's start position; 0 by default |
+| OffsetX, OffsetY | float64 | added to the element's start position by posset/posadd/velset/veladd plus the `sinx`/`siny` sine offset (decision `014`); 0 by default |
 | AnimAction | int | action set by an `anim` controller, -1 when none |
 Defined in: `bgctrl_resolve.go`
 
@@ -133,10 +133,10 @@ An animated element's (`BGElementAnim`) frame sequence — the `[Begin Action N]
 Defined in: `animation.go`
 
 ## BGCtrlDef
-A `[BGCtrlDef <name>]` group (`Name`, `CtrlID`, `LoopTime`) and the `Controllers []BGCtrl` that follow it by position. Defined in: `bgctrl.go`.
+A `[BGCtrlDef <name>]` group (`Name`, `CtrlIDs []int`, `LoopTime`) and the `Controllers []BGCtrl` that follow it by position. Defined in: `bgctrl.go`.
 
 ## BGCtrl
-One `[BGCtrl <n>]` controller: lowercased `Type` (unknown types kept as-is), `CtrlID`, `Time` and ordered raw `Params []BGCtrlParam{Key, Value}`. A multi-value `time` (`a,b,c`) leaves `Time` 0 and is kept raw in `Params`. Defined in: `bgctrl.go`.
+One `[BGCtrl <n>]` controller: lowercased `Type` (unknown types kept as-is), `CtrlIDs []int`, `Time` and ordered raw `Params []BGCtrlParam{Key, Value}`. A multi-value `time` (`a,b,c`) leaves `Time` 0 and is kept raw in `Params`. Defined in: `bgctrl.go`.
 
 ## BGAnimFrame
 One displayed frame within a `BGAnimation`.

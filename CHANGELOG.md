@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A stage whose background controllers name several elements (`ctrlID = 7,8`) now loads instead of failing as a whole, and those controllers act on every element they name. `ctrlID` is read as Ikemen GO reads it, and saving keeps the file byte for byte.
+
+### Changed
+- **Breaking:** `BGCtrlDef.CtrlID`/`BGCtrl.CtrlID` (`ctrlId` in JSON) become `CtrlIDs []int` (`ctrlIds`), nil when absent or empty.
+- `ResolveBGCtrlState` targets by list membership as Ikemen GO does: an empty list or `-1` targets every element, and an explicit `0` now targets only the elements without an `id` (it used to target all).
+
+### Added
+- `ResolveBGCtrlState` resolves `sinx` and `siny` controllers into `OffsetX`/`OffsetY`, as Ikemen GO plays them.
+
 ## [0.18.2] - 2026-11-22
 
 ### Fixed

@@ -20,8 +20,8 @@ func mustParseBytes(t *testing.T, data []byte) Stage {
 
 func TestSerialize_BGCtrlDefs_WritesPinnedText(t *testing.T) {
 	s := Stage{BGCtrlDefs: []BGCtrlDef{{
-		Name: "Lights", CtrlID: 3, LoopTime: 100,
-		Controllers: []BGCtrl{{Type: "visible", CtrlID: 3, Time: 5, Params: []BGCtrlParam{{Key: "value", Value: "0"}}}},
+		Name: "Lights", CtrlIDs: []int{3}, LoopTime: 100,
+		Controllers: []BGCtrl{{Type: "visible", CtrlIDs: []int{3}, Time: 5, Params: []BGCtrlParam{{Key: "value", Value: "0"}}}},
 	}}}
 	var buf bytes.Buffer
 	if err := Serialize(&buf, s); err != nil {
@@ -52,11 +52,11 @@ func TestSerialize_BGCtrlDefs_OmitsZeroKeysAndEmptyName(t *testing.T) {
 
 func TestSerialize_BGCtrlDefs_RoundTripsThroughParse(t *testing.T) {
 	want := []BGCtrlDef{
-		{Name: "Lights", CtrlID: 1, LoopTime: 60, Controllers: []BGCtrl{
+		{Name: "Lights", CtrlIDs: []int{1}, LoopTime: 60, Controllers: []BGCtrl{
 			{Type: "palfx", Time: 0, Params: []BGCtrlParam{{Key: "time", Value: "60,90,120"}, {Key: "add", Value: "10, 20, 30"}}},
-			{Type: "visible", CtrlID: 2, Time: 7, Params: []BGCtrlParam{{Key: "value", Value: " padded "}, {Key: "q", Value: `"inner"`}, {Key: "empty", Value: ""}}},
+			{Type: "visible", CtrlIDs: []int{2}, Time: 7, Params: []BGCtrlParam{{Key: "value", Value: " padded "}, {Key: "q", Value: `"inner"`}, {Key: "empty", Value: ""}}},
 		}},
-		{Name: "", CtrlID: 0, LoopTime: 0},
+		{Name: "", CtrlIDs: nil, LoopTime: 0},
 		{Name: "Lights", LoopTime: 5, Controllers: []BGCtrl{{Type: "enable"}}},
 	}
 	var buf bytes.Buffer
@@ -165,8 +165,8 @@ func TestSerializeDef_KeyAdditionAndRemoval_AppendsAfterLastKeyLineAndDeletesLin
 func TestSerializeDef_NewTypedKey_IsAppendedToSection(t *testing.T) {
 	data := readTestdataFile(t, bgctrlFixture)
 	got := editFixture(t, data, func(s *Stage) {
-		s.BGCtrlDefs[1].CtrlID = 4 // group "Lights" #2 had no ctrlID
-		s.BGCtrlDefs[1].Controllers[0].CtrlID = 8
+		s.BGCtrlDefs[1].CtrlIDs = []int{4} // group "Lights" #2 had no ctrlID
+		s.BGCtrlDefs[1].Controllers[0].CtrlIDs = []int{8}
 	})
 	want := strings.Replace(string(data), "looptime = 240\n", "looptime = 240\nctrlID = 4\n", 1)
 	want = strings.Replace(want, "value = \"1\"\n", "value = \"1\"\nctrlID = 8\n", 1)
@@ -275,5 +275,62 @@ func TestSerializeDef_BGCtrlLooptimeParam_EditLooptimeValue_PatchesSingleLine(t 
 	want := strings.Replace(looptimeParamSrc, "looptime = 30 ; a param here", "looptime = 45 ; a param here", 1)
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+const ctrlIDListSrc = "[BGCtrlDef a]\nctrlid = 7,8 ; group list\nlooptime = 10\n\n[BGCtrl 1]\ntype = visible\nCtrlID = 1,  2\ntime = 3\nvalue = 0\n"
+
+func TestSerializeDef_CtrlIDLists_UnmodifiedIsByteExact(t *testing.T) {
+	for name, src := range map[string]string{"LF": ctrlIDListSrc, "CRLF": strings.ReplaceAll(ctrlIDListSrc, "\n", "\r\n")} {
+		s := mustParseBytes(t, []byte(src))
+		out, err := SerializeDef([]byte(src), s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(out) != src {
+			t.Errorf("%s: untouched list not byte-exact:\n%q", name, out)
+		}
+	}
+}
+
+func TestSerializeDef_ChangedCtrlIDList_IsWrittenCommaSeparated(t *testing.T) {
+	got := editFixture(t, []byte(ctrlIDListSrc), func(s *Stage) {
+		s.BGCtrlDefs[0].CtrlIDs = []int{7, 8, 9}
+		s.BGCtrlDefs[0].Controllers[0].CtrlIDs = nil
+	})
+	want := strings.Replace(ctrlIDListSrc, "ctrlid = 7,8 ;", "ctrlid = 7, 8, 9 ;", 1)
+	want = strings.Replace(want, "CtrlID = 1,  2\n", "CtrlID = \n", 1)
+	if got != want {
+		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
+	}
+	reparsed := mustParseBytes(t, []byte(got))
+	if reparsed.BGCtrlDefs[0].Controllers[0].CtrlIDs != nil {
+		t.Errorf("emptied list must reparse as nil, got %#v", reparsed.BGCtrlDefs[0].Controllers[0].CtrlIDs)
+	}
+}
+
+func TestSerialize_CtrlIDLists_WrittenCommaSeparatedAndReparsed(t *testing.T) {
+	want := []BGCtrlDef{{CtrlIDs: []int{-1}, Controllers: []BGCtrl{{Type: "visible", CtrlIDs: []int{3, 4, 0}}}}}
+	var buf bytes.Buffer
+	if err := Serialize(&buf, Stage{BGCtrlDefs: want}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "ctrlID = -1\n") || !strings.Contains(buf.String(), "ctrlID = 3, 4, 0\n") {
+		t.Fatalf("lists not written comma-separated:\n%s", buf.String())
+	}
+	got := mustParseBytes(t, buf.Bytes()).BGCtrlDefs
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("round trip mismatch: %#v", got)
+	}
+}
+
+func TestSerializeDef_RealCtrlIDListStage_UnmodifiedIsByteExact(t *testing.T) {
+	data := readTestdataFile(t, "mugen-real-bgctrl-ctrlid-list-sin-stage.def")
+	out, err := SerializeDef(data, mustParseBytes(t, data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(out, data) {
+		t.Error("unmodified real stage with a ctrlid list is not byte-exact")
 	}
 }

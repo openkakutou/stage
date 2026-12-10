@@ -1,0 +1,1012 @@
+[Info]
+name="Shield Helicarrier" 
+;=============================================================================
+;S.H.I.E.L.D HELICARRIER    ( Day Version Remix )
+;
+;Version 1.1 update ---- ( 04 january 2014 )  //  original released ---- ( 20 december of 2005 )
+;=============================================================================
+;
+;for additional info about the stage check the Readme file
+;
+;------- AUTHOR: 
+; Loganir ( loganir@gmail.com)     www.loganir.blogspot.com
+;
+;
+; -------- SPECIAL THANKS AND CREDITS:
+; - Contessa Lafontaine sprite edit by X-fields
+;-  Mugenesis MvsC3 team where this stage was born in 2005 
+; - Sprite rips & fx resources by: Aokmaniac13 - Azraezel/Dan
+; - Music:  by Michiru Yamane -  excerpt from "abandoned castle" Curse of darkness OST.
+;
+;--------- DISCLAIMER:
+;* This stage is a fan work and can`t be used for any commercial or profit purposes!
+;* All material are copyright of their respective owners:
+;    - S.h.i.e.l.d. characters are property of Marvel Comics // Delta Red team are property of Capcom.
+;    - Some graphics, sprites & effects are created/edited with material from Capcom, SNK, Sammy. 
+;==================================================================================
+author=  "Loganir"
+versiondate = 01,04,2014 
+
+[Camera]
+startx=0
+starty=0
+boundleft = -628
+boundright =628
+boundhigh = -210
+floortension = 70 
+verticalfollow =  1
+tension = 50
+
+
+[PlayerInfo]
+p1startx=-70
+p1starty=0
+p1startz=0
+p1facing=1
+
+p2startx= 70
+p2starty=0
+p2startz=0
+p2facing=-1
+
+leftbound=-1300
+rightbound=1300
+topbound=0
+botbound=0
+
+[Scaling]
+topz=0
+botz=50
+topscale=1
+botscale=1.2
+
+[Bound]
+screenleft=15
+screenright=15
+
+[StageInfo]
+zoffset= 201
+zoffsetlink = 7
+autoturn=1
+resetBG = 1
+
+[Shadow]
+color = 32,32,32
+yscale = .08
+
+[BGdef]
+spr=stages/Shield_Helicarrier.sff
+debugbg=0
+
+[Music]
+bgmusic=sound/shield_helicarrier.mp3
+bgvolume= 255
+
+[BG pos]
+type = normal
+spriteno = 5,2
+start = 0, 0
+mask  = 0
+id=7
+
+[BG clouds0]
+type = normal
+spriteno = 1, 0
+start = 0, -180
+mask = 0
+delta= 1,.6
+velocity =-0.8
+tile = 1, 0
+id=2
+
+[BG clouds1]
+type = normal
+spriteno = 1,1
+start = 0, -180
+mask = 1
+delta= 1,.75
+velocity =-1.2
+tile = 1, 0
+id=3
+
+[BG clouds2]
+type = normal
+spriteno = 1, 2
+start = 0, -180
+mask =1
+delta= .8,.85
+velocity = -2
+tile = 1, 0
+id=4
+
+;----------------------------------- skies of arcadia :P
+[BGctrldef 1]
+ctrlid = 7,8
+
+[BGCtrl 1 air]
+type = enable
+time = 0,200,200
+value = 1
+
+[BGctrl 1 shake]
+type = siny
+value = 8,420,0
+
+;---------------------------------------------------
+
+
+[BG helimini]
+type = anim
+actionno = 6
+start = 70, -100
+mask = 1
+id=7
+
+[BG helimini2]
+type = anim
+actionno = 8
+start =-550, -100
+mask = 1
+id=7
+
+[BG turbina1]
+type = anim
+actionno= 2
+start = 70, -100
+mask  = 1
+id=7
+
+[BG turbina1flip]
+type = anim
+actionno= 4
+start =-550, -100
+mask  = 1
+id=7
+
+[BG back]
+type = normal
+spriteno = 0,2
+start = 0, -100
+mask  = 1
+id=7
+
+[BG back2]
+type = normal
+spriteno = 0,3
+start = 0, -100
+mask  = 1
+id=7
+
+[BG lightred1]
+type = anim
+actionno = 13
+start = 0, -100
+mask = 1
+id=7
+
+[BG lightred2]
+type = anim
+actionno = 14
+start = 0, -100
+mask = 1
+id=7
+
+[BG lighblue]
+type = anim
+actionno = 15
+start = 0, -100
+mask = 1
+id=7
+
+[BG torreback]
+type = normal
+spriteno = 5, 4
+delta = .97, 1
+start = 0, -100
+mask  = 1
+id=7
+
+
+;----------------------------------------
+[BG jatofly]
+type  = normal
+spriteno = 5,3
+start = 0, -100
+delta = 1, 1
+mask = 1
+id=1
+
+[BGCtrlDef 1]
+looptime = 1000
+CtrlID = 1
+
+[BGCtrl 1.1]
+type = Enable
+time = 0
+value = 1
+
+[BGCtrl 1.2]
+type = Enable
+time = 900
+value = 0
+
+[BGCtrl 1.3] 
+type = PosSet
+time = 0
+x = 1500
+
+
+[BGCtrl 1.3] 
+type = VelSet
+time = 0
+x = -8
+
+
+;----------------------------------------------------
+
+[BG helibig]
+type = anim
+actionno = 5
+start = 0, -110
+mask = 1
+id=7
+
+
+[BG helibig2]
+type = anim
+actionno = 5
+start = -1000, -110
+mask = 1
+id=7
+
+[BG turbina]
+type = anim
+actionno = 1
+start = 0, -110
+mask = 1
+id=7
+
+[BG turbinaflip]
+type = anim
+actionno = 3
+start = -20, -110
+mask = 1
+id=7
+
+
+
+
+;[BG hover car]; Black Widow & Nick Fury
+;type = anim;
+;actionno = 17
+;start = 20, -100
+;mask = 1
+;id=17
+;[Begin Action 17]
+;10, 0, 0, 0, 6, , 
+;10, 1, 0, 0, 6, , 
+
+[BG hover car]
+type = anim
+actionno = 70
+start = 20, -100
+mask = 1
+id=17
+;[Begin Action 70] ; Abigail & Dugan XTRA SHAKING;
+;70, 0, 1, 0, 3, , 
+;70, 1, 0, 0, 3, , 
+;70, 2, -1, 0, 3, , 
+;70, 3, 0, 0, 3, , 
+[Begin Action 70] ; Abigail & Dugan;
+70, 0, 0, 0, 3, , 
+70, 1, 0, 0, 3, , 
+70, 2, 0, 0, 3, , 
+70, 3, 0, 0, 3, , 
+
+[BG carfx]
+type = anim
+actionno = 18
+start = 20, -100
+id=17
+;--------------------------------------car
+[BGCtrlDef 17]
+looptime = 1940                                                                                                                                                                                                                                    ;350
+CtrlID = 17
+
+[BGCtrl 17.1]
+type = Enable
+time = 0
+value = 1
+
+[BGCtrl 17.2]
+type = Enable
+time = 1940
+value = 0
+
+
+[BGCtrl 17.41] 
+type = VelSet
+time = 0
+x = -0.5
+y = -0.5
+
+[BGCtrl 17.42] 
+type = VelSet
+time = 50
+x = 0.5
+y = 0.5
+
+[BGCtrl 17.43] 
+type = VelSet
+time = 100
+x = 0.5
+y = -0.5
+
+[BGCtrl 17.44] 
+type = VelSet
+time = 150
+x = -0.5
+y = 0.5
+
+[BGCtrl 17.51] 
+type = VelSet
+time = 200
+x = -0.5
+y = -0.5
+[BGCtrl 17.52] 
+type = VelSet
+time = 250
+x = 0.5
+y = 0.5
+[BGCtrl 17.53] 
+type = VelSet
+time = 300
+x = 0.5
+y = -0.5
+[BGCtrl 17.54] 
+type = VelSet
+time = 350
+x = -0.5
+y = 0.5
+
+[BGCtrl 17.61] 
+type = VelSet
+time = 400
+x = -0.5
+y = -0.5
+[BGCtrl 17.62] 
+type = VelSet
+time = 450
+x = 0.5
+y = 0.5
+[BGCtrl 17.63] 
+type = VelSet
+time = 500
+x = 0.5
+y = -0.5
+[BGCtrl 17.64] 
+type = VelSet
+time = 550
+x = -0.5
+y = 0.5
+[BGCtrl 17.7] 
+type = VelSet
+time = 600
+x = 0.5
+y = 2
+[BGCtrl 17.71] 
+type = VelSet
+time = 1100
+x =-0.48
+y = -2
+[BGCtrl 17.81] 
+type = VelSet
+time = 1600
+x =0.2
+y =-0.9
+[BGCtrl 17.82] 
+type = VelSet
+time = 1650
+x =-0.2
+y =-0.5
+[BGCtrl 17.83] 
+type = VelSet
+time = 1700
+x =0.2
+y =-0.2
+[BGCtrl 17.84] 
+type = VelSet
+time = 1750
+x =-0.2
+y = 0.2
+[BGCtrl 17.85] 
+type = VelSet
+time = 1850
+x =0.2
+y = 0.5
+[BGCtrl 17.86] 
+type = VelSet
+time = 1900
+x =-0.2
+y = 0.9
+[BGCtrl 17.87] 
+type = VelSet
+time = 1950
+x =0
+y = 0
+
+
+;--------------------------------------------
+[BG ground]
+type = normal
+spriteno = 0, 0
+start = 0, -100
+mask  = 1
+id=7
+
+
+
+[BG torre]
+type = normal
+spriteno = 5, 0
+delta = .97, 1
+start = 0, -100
+mask  = 1
+id=7
+
+[BG torreluz]
+type = anim
+actionno =12
+delta = .97, 1
+start = 0, -100
+mask = 1
+id=7
+
+
+[BG radar]
+type = anim
+actionno = 3001
+delta = .97, 1
+start = 0, -100
+mask = 1
+id=7
+[Begin Action 3001]; radar
+21, 0, 0, 0, 9, , 
+21, 1, 0, 0, 9, , 
+21, 2, 0, 0, 9, , 
+21, 3, 0, 0, 9, , 
+21, 4, 0, 0, 9, , 
+21, 5, 0, 0, 9, , 
+21, 6, 0, 0, 9, , 
+21, 7, 0, 0, 9, , 
+
+
+[BG jato]
+type = normal
+spriteno =5,1
+delta = .99, 1
+start = -15, -105
+mask  = 1
+id=7
+
+[BG runner] ;---------------------------------
+type = anim
+actionno = 20
+start = 0,0;-396,-500
+mask = 1
+id=8
+
+[BGCtrlDef 8]
+looptime =2500                                                                                                                                                                                                                                   ;350
+CtrlID = 8
+[BGCtrl 8.1]
+type = Enable
+time = 0
+value = 1
+[BGCtrl 8.2]
+type = Enable
+time = 2500
+value = 0
+
+[BGCtrl 8.3] 
+type = PosSet
+time = 0
+x = 420
+y = 127
+
+[BGCtrl 8.42] 
+type = Anim
+time = 0
+value = 20
+
+[BGCtrl 8.41] 
+type = VelSet
+time = 0
+x = -0.45
+
+[BGCtrl 8.42] 
+type = Anim
+time = 1250
+value = 21
+
+[BGCtrl 8.42] 
+type = VelSet
+time = 1250
+x =  0.45
+
+;-------------------------------------------------
+
+;[BG agent];--------- Dum Dum Dugan disabled
+;type = normal
+;spriteno = 14, 0
+;start = -15, -100;
+;mask  = 1
+;id=7
+
+
+[BG reddelta]
+type = anim
+actionno = 24
+start = 0, -100
+mask  = 1
+id=7
+
+[BG reddeltacammy]
+type = anim
+actionno = 22
+start = 0, -103
+mask = 1
+id=7
+
+[BG contessa]
+type = normal
+spriteno = 15, 0
+start =  0, -100
+mask  = 1
+id=7
+
+[BG sharon]
+type = anim
+actionno = 23
+start =35, -100
+mask = 1
+id=7
+
+
+[BG agentsign]
+type = anim
+actionno = 16
+start =15, -100
+mask = 1
+id=7
+
+[BG agentsign2]
+type = anim
+actionno = 19
+start = 70, -95
+mask = 1
+id=7
+
+[BG jato2sombra]
+type = normal
+spriteno = 5,5
+start = 0, -100
+mask  = 1
+trans =add1
+id=7
+
+[BG jato2]
+type = normal
+spriteno = 5, 2
+start = 0, -100
+mask  = 1
+id=7
+
+[BG redph]
+type = anim
+actionno = 9
+start = 0, -110
+mask = 1
+id=7
+
+
+[BG grounddown]
+type = normal
+spriteno = 0,4
+start = 0, -100
+mask  = 0
+id=7
+
+[BG lightfront]
+type = anim
+actionno = 10
+start =0, -100
+mask = 1
+id=7
+
+[BG lightfront2]
+type = anim
+actionno = 11
+start =0, -100
+mask = 1
+layerno = 1
+id=7
+
+
+[BG Dummy]
+type = dummy
+start = 0,0
+positionlink = 1
+id=7
+
+
+[Begin Action 1]
+2,1,-1,0,2 
+2,1,0,0,2 
+2,1,1,0,2 
+2,1,-1,0,2 
+2,1,1,0,2 
+2,1,0,0,2 
+
+[Begin Action 2]
+2,0,1,0,2 
+2,0,0,0,2 
+2,0,-1,0,2 
+2,0,1,0,2 
+2,0,-1,0,2 
+2,0,0,0,2 
+
+
+[Begin Action 3]
+2,2,-1,0,2
+2,2,0,0,2
+2,2,1,0,2 
+2,2,-1,0,2 
+2,2,1,0,2 
+2,2,0,0,2 
+
+[Begin Action 4]
+2,0,1,0,2 
+2,0,0,0,2 
+2,0,-1,0,2 
+2,0,1,0,2 
+2,0,-1,0,2 
+2,0,0,0,2 
+
+[Begin Action 5]
+4, 0, 0, 0, 1, , 
+4, 1, 0, 0, 1, , 
+4, 2, 0, 0, 1, , 
+4, 3, 0, 0, 1, , 
+4, 4, 0, 0, 1, , 
+4, 5, 0, 0, 1, , 
+4, 6, 0, 0, 1, , 
+4, 7, 0, 0, 1, , 
+4, 8, 0, 0, 1, , 
+4, 9, 0, 0, 1, , 
+4, 10, 0, 0, 1, , 
+4, 11, 0, 0, 1, , 
+4, 12, 0, 0, 1, , 
+4, 13, 0, 0, 1, , 
+4, 14, 0, 0, 1, , 
+
+[Begin Action 6]
+3, 0, 0, 0, 2, , 
+3, 1, 0, 0, 2, , 
+3, 2, 0, 0, 2, , 
+3, 3, 0, 0, 2, , 
+3, 4, 0, 0, 2, , 
+3, 5, 0, 0, 2, , 
+3, 6, 0, 0, 2, , 
+3, 7, 0, 0, 2, , 
+3, 8, 0, 0, 2, , 
+3, 9, 0, 0, 2, , 
+3, 10, 0, 0, 2, , 
+3, 11, 0, 0, 2, , 
+3, 12, 0, 0, 2, , 
+3, 13, 0, 0, 2, , 
+3, 14, 0, 0, 2, , 
+3, 15, 0, 0, 2, , 
+
+[Begin Action 7]
+4, 0, 0, 0, 1, , 
+4, 1, 0, 0, 1, , 
+4, 2, 0, 0, 1, , 
+4, 3, 0, 0, 1, , 
+4, 4, 0, 0, 1, , 
+4, 5, 0, 0, 1, , 
+4, 6, 0, 0, 1, , 
+4, 7, 0, 0, 1, , 
+4, 8, 0, 0, 1, , 
+4, 9, 0, 0, 1, , 
+4, 10, 0, 0, 1, , 
+4, 11, 0, 0, 1, , 
+4, 12, 0, 0, 1, , 
+4, 13, 0, 0, 1, , 
+4, 14, 0, 0, 1, , 
+
+[Begin Action 8]
+3, 0, 0, 0, 2, , 
+3, 1, 0, 0, 2, , 
+3, 2, 0, 0, 2, , 
+3, 3, 0, 0, 2, , 
+3, 4, 0, 0, 2, , 
+3, 5, 0, 0, 2, , 
+3, 6, 0, 0, 2, , 
+3, 7, 0, 0, 2, , 
+3, 8, 0, 0, 2, , 
+3, 9, 0, 0, 2, , 
+3, 10, 0, 0, 2, , 
+3, 11, 0, 0, 2, , 
+3, 12, 0, 0, 2, , 
+3, 13, 0, 0, 2, , 
+3, 14, 0, 0, 2, , 
+3, 15, 0, 0, 2, , 
+
+
+[Begin Action 9]
+6, 6, 0, 0, 3, , A1
+6, 6, 1, -1, 3, , A1
+6, 6, 2, -2, 3, , A1
+6, 6, 1, -3, 3, , A1
+6, 6, -1, -2, 3, , A1
+6, 6, -2, -1, 3, , A1
+6, 6, -1, 0, 3, , A1
+6, 6, 0, 1, 3, , A1
+6, 6, 1, 2, 3, , A1
+6, 6, 2, 3, 3, , A1
+6, 6, 3, 2, 3, , A1
+6, 6, 2, 1, 3, , A1
+6, 6, 0, 0, 3, , A1
+6, 6, 1, -1, 3, , A1
+6, 6, 2, -2, 3, , A1
+6, 6, 1, -3, 3, , A
+6, 6, 2, -4, 3, , A1
+6, 6, 1, -5, 3, , A
+6, 6, 1, -6, 3, , A1
+6, 6, 2, -7, 3, , A
+6, 6, 1, -8, 3, , A1
+6, 6, 1, -7, 3, , A
+6, 6, 2, -6, 3, , A1
+6, 6, 1, -5, 3, , A1
+6, 6, 2, -4, 3, , A1
+6, 6, 1, -3, 3, , A1
+6, 6, 1, -2, 3, , A1
+6, 6, 2, -1, 3, , A1
+6, 6, 1, 0, 3, , A1
+6, 6, 1, -1, 3, , A1
+6, 6, 2, -2, 3, , A1
+6, 6, 1, -3, 3, , A1
+6, 6, -1, -2, 3, , A1
+6, 6, -2, -1, 3, , A1
+6, 6, -1, 0, 3, , A1
+6, 6, 0, 1, 3, , A1
+6, 6, 1, 2, 3, , A1
+6, 6, 2, 3, 3, , A1
+6, 6, 3, 4, 3, , A1
+6, 6, 2,5, 3, , A1
+6, 6,1, 6, 3, , A1
+6, 6, 0, 7, 3, , A1
+6, 6, 1,6, 3, , A1
+6, 6, 0,5, 3, , A1
+6, 6, 1,4, 3, , A1
+6, 6,0, 3, 3, , A1
+6, 6, -1,2, 3, , A1
+6, 6, 1,1, 3, , A1
+6, 6, 0, 0, 3, , A1
+6, 6, 1, -1, 3, , A1
+6, 6, 2, -2, 3, , A1
+6, 6, 1, -3, 3, , A1
+6, 6, -1, -2, 3, , A1
+6, 6, -2, -1, 3, , A
+6, 6, -1, 0, 3, , A1
+6, 6, 0, 1, 3, , A
+6, 6, 1, 2, 3, , A1
+6, 6, 2, 3, 3, , A
+6, 6, 3, 2, 3, , A1
+6, 6, 2, 1, 3, , A
+
+[Begin Action 10]
+-1, -1, 0, 0, 2, , 
+7, 0, 0, 0, 2, , 
+7, 1, 0, 0, 2, , 
+7, 2, 0, 0, 2, , 
+7, 3, 0, 0, 2, , 
+7, 4, 0, 0, 2, , 
+7, 5, 0, 0, 2, , 
+7, 6, 0, 0, 2, , 
+7, 7, 0, 0, 2, , 
+
+[Begin Action 11]
+8, 0, 0, 0, 6, ,A 
+8, 1, 0, 0, 6, ,A 
+8, 2, 0, 0, 6, ,A 
+8, 3, 0, 0, 6, ,A 
+-1, -1, 0, 0, 6, , 
+8, 3, 0, 0, 6, ,A 
+8, 2, 0, 0, 6, ,A 
+8, 1, 0, 0, 6, ,A 
+
+[Begin Action 12]
+5, 6, 0, 0,4, ,A 
+;-1, -1, 0, 0, 2, , 
+5, 7, 0, 0, 4, ,A 
+-1, -1, 0, 0, 8, , 
+
+[Begin Action 13]
+8,4, 0, 0,3, ,A 
+-1, -1, 0, 0, 3, , 
+8, 4, 0, 0, 3, ,A 
+-1, -1, 0, 0, 3, , 
+
+[Begin Action 14]
+8,5, 0, 0,2, ,A 
+-1, -1, 0, 0, 2, , 
+8, 5, 0, 0, 2, ,A 
+-1, -1, 0, 0, 2, , 
+8, 5, 0, 0, 2, ,A 
+-1, -1, 0, 0, 2, , 
+8, 5, 0, 0, 2, ,A 
+-1, -1, 0, 0, 10, , 
+
+[Begin Action 15]
+8,6, 0, 0,2, ,A 
+-1, -1, 0, 0, 2, , 
+8, 6, 0, 0, 2, ,A 
+-1, -1, 0, 0, 2, , 
+8, 6, 0, 0, 2, ,A 
+-1, -1, 0, 0, 2, , 
+8, 6, 0, 0, 2, ,A 
+-1, -1, 0, 0, 10, , 
+
+[Begin Action 16]
+9, 0, 0, 0, 4, , 
+9, 1, 0, 0, 4, , 
+9, 2, 0, 0, 4, , 
+9, 3, 0, 0, 4, , 
+9, 4, 0, 0, 4, , 
+9, 5, 0, 0, 4, , 
+9, 6, 0, 0, 4, , 
+9, 7, 0, 0, 4, , 
+
+ 
+[Begin Action 18]
+10, 3, 0, 0, 3, ,A 
+10, 4, 0, 0, 3, ,A 
+10, 5, 0, 0, 3, ,A 
+ 
+[Begin Action 19]
+9, 8, 0, 0, 4, , 
+9, 9, 0, 0, 4, , 
+9, 10, 0, 0, 4, , 
+9, 11, 0, 0, 4, , 
+9, 9, 0, 0, 4, , 
+9, 10, 0, 0, 4, , 
+9, 11, 0, 0, 4, , 
+9, 9, 0, 0, 4, , 
+9, 10, 0, 0, 4, , 
+9, 11, 0, 0, 4, , 
+9, 9, 0, 0, 4, , 
+9, 10, 0, 0, 4, , 
+9, 11, 0, 0, 4, , 
+9, 9, 0, 0, 4, , 
+9, 10, 0, 0, 4, , 
+9, 11, 0, 0, 4, , 
+9, 9, 0, 0, 4, , 
+9, 10, 0, 0, 4, , 
+9, 11, 0, 0, 4, , 
+9, 9, 0, 0, 4, , 
+9, 10, 0, 0, 4, , 
+9, 11, 0, 0, 4, , 
+9, 9, 0, 0, 4, , 
+9, 10, 0, 0, 4, , 
+9, 11, 0, 0, 4, , 
+9, 8, 0, 0, 4, , 
+9, 12, 0, 0, 8, , 
+
+[Begin Action 20]
+11, 0, 0, 0, 3, , 
+11, 1, 0, 0, 3, , 
+11, 2, 0, 0, 3, , 
+11, 3, 0, 0, 3, , 
+11, 4, 0, 0, 3, , 
+
+[Begin Action 21]
+11, 0, 0, 0, 3, H, 
+11, 1, 0, 0, 3, H, 
+11, 2, 0, 0, 3, H, 
+11, 3, 0, 0, 3, H, 
+11, 4, 0, 0, 3, H,
+
+ 
+[Begin Action 22]
+12, 0, 0, 0, 190, , 
+12, 1, 0, 0, 5, , 
+12, 1, 1122, 0, 5, H, 
+12, 0, 1122, 0, 200, H, 
+12, 1, 1122, 0, 5, H, 
+12, 1, 0, 0, 5, , 
+12, 2, 0, 0, 5, , 
+12, 3, 0, 0, 160, , 
+12, 2, 0, 0, 5, , 
+12, 1, 0, 0, 5, , 
+12, 0, 0, 0, 190, , 
+12, 1, 0, 0, 5, , 
+12, 1, 1122, 0, 5, H, 
+12, 0, 1122, 0, 200, H, 
+12, 1, 1122, 0, 5, H, 
+12, 1, 0, 0, 5, , 
+12, 0, 0, 0, 40, , 
+12, 1, 0, 0, 8, , 
+12, 1, 1122, 0, 8, H, 
+12, 0, 1122, 0, 40, H, 
+12, 1, 1122, 0, 5, H, 
+12, 1, 0, 0, 5, , 
+12, 4, 0, 0, 6, , 
+12, 5, 0, 0, 6, , 
+12, 6, 0, 0, 3, , 
+12, 7, 0, 0, 200, , 
+12, 5, 0, 0, 6, , 
+12, 4, 0, 0, 6, , 
+
+[Begin Action 23]
+13, 0, 0, 0, 95, , 
+13, 1, 0, 0, 95, , 
+13, 0, 0, 0, 5, , 
+13, 1, 0, 0, 5, , 
+13, 0, 0, 0, 50, , 
+13, 1, 0, 0, 50, , 
+13, 0, 0, 0, 50, , 
+13, 1, 0, 0, 50, , 
+13, 0, 0, 0, 5, , 
+13, 1, 0, 0, 5, , 
+13, 0, 0, 0, 5, , 
+13, 1, 0, 0, 40, , 
+13, 0, 0, 0, 40, , 
+13, 1, 0, 0, 40, , 
+13, 0, 0, 0, 40, , 
+13, 1, 0, 0, 5, , 
+13, 0, 0, 0, 5, , 
+13, 1, 0, 0, 19, , 
+13, 0, 0, 0, 19, , 
+13, 1, 0, 0, 19, , 
+13, 0, 0, 0, 19, , 
+13, 1, 0, 0, 19, , 
+13, 0, 0, 0, 19, , 
+13, 1, 0, 0, 19, , 
+13, 0, 0, 0, 19, , 
+13, 1, 0, 0, 19, , 
+13, 0, 0, 0, 19, , 
+13, 1, 0, 0, 5, , 
+13, 0, 0, 0, 5, , 
+13, 1, 0, 0, 40, , 
+13, 0, 0, 0, 40, , 
+13, 1, 0, 0, 40, , 
+13, 0, 0, 0, 40, , 
+13, 1, 0, 0, 40, , 
+13, 0, 0, 0, 5, , 
+13, 1, 0, 0, 5, , 
+13, 0, 0, 0, 20, , 
+13, 1, 0, 0, 20, , 
+13, 0, 0, 0, 8, , 
+13, 1, 0, 0, 8, , 
+13, 0, 0, 0, 40, , 
+13, 1, 0, 0, 5, , 
+13, 0, 0, 0, 5, , 
+13, 1, 0, 0, 6, , 
+13, 0, 0, 0, 6, , 
+13, 2, 0, 0, 6, , 
+13, 3, 0, 0, 200, , 
+13, 2, 0, 0, 6, , 
+
+[Begin Action 24]
+6, 0, 0, 0, 6, , 
+6, 1, 0, 0, 6, , 
+6, 2, 0, 0, 12, , 
+6, 3, 0, 0, 6, , 
+6, 4, 0, 0, 6, , 
+6, 5, 0, 0, 12, , 
+
+
+
+

@@ -26,6 +26,14 @@ is gated on the `STAGE_CORPUS_DIR` env var and skipped entirely when unset
 existing. Never hardcode this (or any other machine-specific corpus) path
 into source, tests, or committed config.
 
+## Real fixture outside the corpus above
+
+`testdata/mugen-real-bgctrl-ctrlid-list-sin-stage.def` is
+`Shield_Helicarrier.def` from the "Comic Fighters" MUGEN game's `stages/`
+folder (local folder `~/retrogaming/Mugen/Cle/Full Games/Comic Fighters/`),
+chosen because it has a `ctrlid = 7,8` list and a `siny` controller
+(backlog item 019). Vendored unmodified.
+
 ## Corpus compatibility scan results (backlog item 007, 2026-09-02)
 
 `TestCorpusCompat_RealDefFiles_ParseSuccessRate` scanned the full local

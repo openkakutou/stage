@@ -106,7 +106,7 @@ globalThis.OpenKakutouStage.resolveBGCtrlState(requestJSON)
 each holding one `{ name, visible, enabled, offsetX, offsetY, animAction }`
 per BG element (`animAction` is `-1` when not overridden); `error` is set
 (and `states` null) only for unparsable JSON or a wrong argument count.
-Never throws. Rules: [decision 012](../.vibe/decisions/012-resolve-bgctrl-state-timing-and-targeting.md).
+Never throws. Rules: [decision 012](../.vibe/decisions/012-resolve-bgctrl-state-timing-and-targeting.md) and [decision 014](../.vibe/decisions/014-bgctrl-ctrlid-lists-and-sine-controllers.md).
 
 ### Resolving animation frames
 
