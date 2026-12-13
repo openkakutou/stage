@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `BGElement.NoSprite` (`noSprite` in JSON) tells whether the element's section had no `spriteno`, so a save keeps a normal element that plays an action as Ikemen GO plays it.
+
+### Fixed
+- Saving a stage keeps the animation of a parallax or normal element that names one (`actionno` and its `[Begin Action]` block), instead of replacing it with a still sprite.
+- Saving an unchanged Shift-JIS or Latin-1 stage from a web app writes it back byte for byte, instead of rewriting it and losing its comments.
+
 ## [0.19.0] - 2026-12-10
 
 ### Fixed

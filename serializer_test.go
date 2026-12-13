@@ -41,6 +41,7 @@ func TestSerialize_FullStage_RoundTripsThroughParseWithEquivalentStructure(t *te
 			{
 				Name:         "torch",
 				Type:         BGElementAnim,
+				NoSprite:     true,
 				ActionNumber: 10,
 				LayerNo:      1,
 			},
@@ -377,4 +378,119 @@ type errorWriter struct{}
 
 func (errorWriter) Write(_ []byte) (int, error) {
 	return 0, errors.New("boom")
+}
+
+// TestSerialize_ParallaxElementWithAction_KeepsActionNoAndBlock covers
+// backlog item 024: Ikemen GO plays the action of any element that is not
+// "normal" (src/stage.go:312-316 @ 54d4148a), so a parallax element's
+// actionno and its [Begin Action] block must survive a save.
+func TestSerialize_ParallaxElementWithAction_KeepsActionNoAndBlock(t *testing.T) {
+	anim := BGAnimation{Frames: []BGAnimFrame{{Sprite: SpriteRef{Group: 7, Image: 0}, Time: 5}}}
+	s := Stage{
+		Elements: []BGElement{
+			{Name: "floor", Type: BGElementParallax, Sprite: SpriteRef{Group: 2, Image: 0}, ActionNumber: 30},
+		},
+		Animations: map[int]BGAnimation{30: anim},
+	}
+
+	var buf strings.Builder
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	output := buf.String()
+
+	got, err := Parse(strings.NewReader(output))
+	if err != nil {
+		t.Fatalf("re-parsing serialized output failed: %v\noutput:\n%s", err, output)
+	}
+	if len(got.Elements) != 1 || got.Elements[0].ActionNumber != 30 || got.Elements[0].Sprite != (SpriteRef{Group: 2, Image: 0}) {
+		t.Errorf("expected the parallax element to keep spriteno 2,0 and actionno 30, got %+v\noutput:\n%s", got.Elements, output)
+	}
+	if _, ok := got.Animations[30]; !ok {
+		t.Errorf("expected the [Begin Action 30] block to be written, got:\n%s", output)
+	}
+}
+
+// TestSerialize_NormalElementWithAction_KeepsActionNo covers a real
+// corpus shape (a "normal" element carrying both spriteno and actionno):
+// the actionno line is kept, even though Ikemen GO only reads it when
+// spriteno is absent.
+func TestSerialize_NormalElementWithAction_KeepsActionNo(t *testing.T) {
+	s := Stage{Elements: []BGElement{
+		{Name: "sky", Type: BGElementNormal, Sprite: SpriteRef{Group: 2, Image: 0}, ActionNumber: 1},
+	}}
+
+	var buf strings.Builder
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	output := buf.String()
+
+	if !strings.Contains(output, "actionno = 1") || !strings.Contains(output, "spriteno = 2,0") {
+		t.Errorf("expected both actionno = 1 and spriteno = 2,0, got:\n%s", output)
+	}
+}
+
+// TestSerialize_NormalElementWithActionOnly_OmitsSpriteNo covers a normal
+// element read from a section with actionno and no spriteno: Ikemen GO
+// plays its action (src/stage.go:312-323 @ 54d4148a), which a written
+// "spriteno = 0,0" would replace with a still sprite.
+func TestSerialize_NormalElementWithActionOnly_OmitsSpriteNo(t *testing.T) {
+	source := "[BG torch]\ntype = normal\nactionno = 10\n\n[Begin Action 10]\n4,0,0,0,5\n"
+	s, err := Parse(strings.NewReader(source))
+	if err != nil {
+		t.Fatalf("test setup: Parse failed: %v", err)
+	}
+
+	var buf strings.Builder
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	output := buf.String()
+
+	if strings.Contains(output, "spriteno") {
+		t.Errorf("expected no spriteno line, got:\n%s", output)
+	}
+	if !strings.Contains(output, "actionno = 10") || !strings.Contains(output, "[Begin Action 10]") {
+		t.Errorf("expected actionno = 10 and its action block, got:\n%s", output)
+	}
+}
+
+// TestSerialize_NormalElementWithSpriteZeroAndAction_KeepsSpriteNo checks
+// an explicit "spriteno = 0,0" is not taken for an absent one: Ikemen GO
+// draws that sprite and ignores actionno (src/stage.go:312-313 @ 54d4148a).
+func TestSerialize_NormalElementWithSpriteZeroAndAction_KeepsSpriteNo(t *testing.T) {
+	source := "[BG sky]\ntype = normal\nspriteno = 0,0\nactionno = 5\n\n[Begin Action 5]\n4,0,0,0,5\n"
+	s, err := Parse(strings.NewReader(source))
+	if err != nil {
+		t.Fatalf("test setup: Parse failed: %v", err)
+	}
+
+	var buf strings.Builder
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	output := buf.String()
+
+	if !strings.Contains(output, "spriteno = 0,0") || !strings.Contains(output, "actionno = 5") {
+		t.Errorf("expected spriteno = 0,0 and actionno = 5, got:\n%s", output)
+	}
+}
+
+// TestSerialize_NormalElementGivenASprite_WritesSpriteNo checks a sprite
+// set after load (an anim element turned normal in an editor) is written,
+// even though the section it was read from had no spriteno.
+func TestSerialize_NormalElementGivenASprite_WritesSpriteNo(t *testing.T) {
+	s := Stage{Elements: []BGElement{
+		{Name: "torch", Type: BGElementNormal, NoSprite: true, ActionNumber: 10, Sprite: SpriteRef{Group: 3, Image: 1}},
+	}}
+
+	var buf strings.Builder
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if !strings.Contains(buf.String(), "spriteno = 3,1") {
+		t.Errorf("expected spriteno = 3,1, got:\n%s", buf.String())
+	}
 }

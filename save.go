@@ -2,6 +2,7 @@ package stage
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"reflect"
 )
@@ -50,7 +51,7 @@ func SerializeDef(original []byte, s Stage) ([]byte, error) {
 		baseline := doc.Stage
 		normalizeStageForJSON(&baseline)
 
-		if reflect.DeepEqual(baseline, edited) {
+		if sameAsJSON(baseline, edited) {
 			var buf bytes.Buffer
 			if err := doc.Serialize(&buf); err != nil {
 				return nil, fmt.Errorf("stage: writing unmodified stage definition: %w", err)
@@ -118,4 +119,37 @@ func normalizeValue(dst, src reflect.Value) {
 	default:
 		dst.Set(src)
 	}
+}
+
+// sameAsJSON reports whether a and b are equal once each has made a JSON
+// round trip. A WASM host hands SerializeDef a Stage that went through
+// JSON, where each byte of invalid UTF-8 became U+FFFD: comparing the
+// round-tripped copies keeps an unchanged Shift-JIS or Latin-1 stage equal
+// to its parsed baseline, while the values written out stay the caller's
+// own bytes.
+func sameAsJSON(a, b Stage) bool {
+	ra, ok := throughJSON(a)
+	if !ok {
+		return false
+	}
+	rb, ok := throughJSON(b)
+	if !ok {
+		return false
+	}
+	return reflect.DeepEqual(ra, rb)
+}
+
+// throughJSON is s after a JSON round trip, normalized like SerializeDef's
+// inputs; ok is false when s cannot be encoded.
+func throughJSON(s Stage) (Stage, bool) {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return Stage{}, false
+	}
+	var out Stage
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return Stage{}, false
+	}
+	normalizeStageForJSON(&out)
+	return out, true
 }

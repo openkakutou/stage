@@ -36,13 +36,14 @@ Stage-level settings sourced from `.def` `[BGDef]`/`[StageInfo]`/`[Camera]`.
 Defined in: `bgdef.go`
 
 ## BGElement
-One `[BG element_name]` section. `Type` selects which subset of fields is meaningful (Normal/Parallax use `Sprite`; Anim uses `ActionNumber`).
+One `[BG element_name]` section. `Type` selects which subset of fields is meaningful (Normal/Parallax use `Sprite`; Anim uses `ActionNumber`, which Ikemen GO also plays for a parallax element or a normal one without `spriteno`).
 
 | Field | Type | `.def` origin |
 |---|---|---|
 | Name | string | `[BG <name>]` section header |
 | Type | BGElementType | `type` |
 | Sprite | SpriteRef | `spriteno` |
+| NoSprite | bool | true when the section has no `spriteno` (a normal element then plays its action, as in Ikemen GO) |
 | ActionNumber | int | `actionno` |
 | ID | int | `id` (0 when absent; the target of `ctrlID`) |
 | LayerNo | int | `layerno` |

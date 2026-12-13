@@ -48,9 +48,14 @@ type BGElement struct {
 	// zero value when Type is BGElementAnim, which uses ActionNumber
 	// instead.
 	Sprite SpriteRef `json:"sprite"`
+	// NoSprite is true when the element's section has no "spriteno" key.
+	// Ikemen GO plays the action of a normal element only then
+	// (src/stage.go:312-323 @ 54d4148a), so a save must not write one.
+	NoSprite bool `json:"noSprite"`
 	// ActionNumber is the .air animation action number this element plays
-	// when Type is BGElementAnim (.def BG element "actionno"). Unused for
-	// other element types.
+	// when Type is BGElementAnim (.def BG element "actionno"). Ikemen GO
+	// also plays it for a parallax element, or a normal one without
+	// spriteno (src/stage.go:312-316 @ 54d4148a); it is kept for every type.
 	ActionNumber int `json:"actionNumber"`
 	// LayerNo selects draw order relative to characters: 0 draws behind
 	// characters, 1 draws in front of them (.def BG element "layerno").

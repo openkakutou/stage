@@ -22,9 +22,9 @@ import (
 // when empty; every other field is numeric, so it is always written, since a
 // zero value there (e.g. ZOffset 0, an element's Delta 0,0) is meaningful
 // data rather than an "unset" sentinel. A BGElement's Sprite is written
-// only for BGElementNormal/BGElementParallax and its ActionNumber only for
-// BGElementAnim, matching how Parse itself only populates the field the
-// element's Type actually uses.
+// for BGElementNormal/BGElementParallax (see writesSprite); its ActionNumber, and the
+// action block it names, for BGElementAnim and for any other element whose
+// ActionNumber is set (see writesAction).
 //
 // "[Model]", "[Scaling]", the "[Camera]" section's Near/Far/FOV/YShift
 // keys, and the "[PlayerInfo]" section's z-axis keys (topbound/botbound/
@@ -397,13 +397,14 @@ func writeBGElementSection(w io.Writer, el BGElement) error {
 			return fmt.Errorf("stage: writing id: %w", err)
 		}
 	}
-	if el.Type == BGElementAnim {
-		if _, err := fmt.Fprintf(w, "actionno = %d\n", el.ActionNumber); err != nil {
-			return fmt.Errorf("stage: writing actionno: %w", err)
-		}
-	} else {
+	if writesSprite(el) {
 		if _, err := fmt.Fprintf(w, "spriteno = %d,%d\n", el.Sprite.Group, el.Sprite.Image); err != nil {
 			return fmt.Errorf("stage: writing spriteno: %w", err)
+		}
+	}
+	if writesAction(el) {
+		if _, err := fmt.Fprintf(w, "actionno = %d\n", el.ActionNumber); err != nil {
+			return fmt.Errorf("stage: writing actionno: %w", err)
 		}
 	}
 	if _, err := fmt.Fprintf(w, "layerno = %d\n", el.LayerNo); err != nil {
@@ -440,15 +441,38 @@ func writeBGElementSection(w io.Writer, el BGElement) error {
 	return nil
 }
 
+// writesAction reports whether el's actionno line is written: always for
+// an anim element, and for any other element whose ActionNumber is set,
+// since Ikemen GO plays the action of a non-normal element, or of a normal
+// one without spriteno (src/stage.go:312-316 @ 54d4148a). Action 0 on a
+// non-anim element cannot be told from an absent key and is not written.
+func writesAction(el BGElement) bool {
+	return el.Type == BGElementAnim || el.ActionNumber != 0
+}
+
+// writesSprite reports whether el's spriteno line is written: for every
+// element but an anim one, except a normal element that plays an action,
+// whose section had no spriteno and which no sprite was given since. Ikemen GO plays the action of a
+// normal element only when spriteno is absent (src/stage.go:312-323 @
+// 54d4148a), so writing "spriteno = 0,0" there would replace the
+// animation with a still sprite.
+func writesSprite(el BGElement) bool {
+	if el.Type == BGElementAnim {
+		return false
+	}
+	actionOnly := el.Type == BGElementNormal && el.ActionNumber != 0 && el.NoSprite && el.Sprite == (SpriteRef{})
+	return !actionOnly
+}
+
 // writeBGAnimationBlocks writes one "[Begin Action N]" block per distinct
-// action number actually referenced by a BGElementAnim element (in
+// action number actually referenced by an element that writes actionno (in
 // first-reference order, not s.Animations' own randomized map-iteration
 // order), skipping a referenced number with no matching s.Animations entry
 // rather than erroring -- see .vibe/decisions/006.
 func writeBGAnimationBlocks(w io.Writer, s Stage) error {
 	written := make(map[int]bool)
 	for _, el := range s.Elements {
-		if el.Type != BGElementAnim || written[el.ActionNumber] {
+		if !writesAction(el) || written[el.ActionNumber] {
 			continue
 		}
 		anim, ok := s.Animations[el.ActionNumber]

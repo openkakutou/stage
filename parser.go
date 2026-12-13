@@ -134,7 +134,7 @@ func Parse(r io.Reader) (Stage, error) {
 			raw := strings.TrimSpace(line[1 : len(line)-1])
 			if name, ok := bgElementName(raw); ok {
 				// Ikemen GO's newBackGround defaults (stage.go:176-181).
-				current = &BGElement{Name: name, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
+				current = &BGElement{Name: name, NoSprite: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
 				currentSection = "bg"
 				continue
 			}
@@ -592,6 +592,7 @@ func parseBGElementKey(el *BGElement, key, value string, lineNumber int) error {
 			return fmt.Errorf("stage: line %d: invalid spriteno %q: %w", lineNumber, value, err)
 		}
 		el.Sprite = SpriteRef{Group: g, Image: i}
+		el.NoSprite = false
 	case strings.EqualFold(key, "actionno"):
 		n, err := strconv.Atoi(strings.TrimSpace(value))
 		if err != nil {

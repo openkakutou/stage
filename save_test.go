@@ -1,6 +1,8 @@
 package stage
 
 import (
+	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -157,5 +159,76 @@ localcoord = 320,240
 	}
 	if string(out) != string(original) {
 		t.Fatalf("expected byte-identical output when only nil-vs-empty-slice differs\n--- got ---\n%s\n--- want ---\n%s", out, original)
+	}
+}
+
+// TestSerializeDef_ShiftJISStageThroughJSON_ReturnsOriginalBytes covers
+// backlog item 024: a WASM host hands SerializeDef a Stage that went
+// through JSON, which turns invalid UTF-8 into U+FFFD. An unchanged
+// Shift-JIS stage must still be written back byte for byte.
+func TestSerializeDef_ShiftJISStageThroughJSON_ReturnsOriginalBytes(t *testing.T) {
+	original := []byte("[Info]\r\nname = \"\x93\xfa\x96\x7b\"\r\nauthor = \x82\xa0\r\n\r\n[BGDef]\r\nspr = stage.sff ; \x83R\x83\x81\r\n\r\n[BG \x8b\xf3]\r\ntype = normal\r\nspriteno = 0,0\r\n")
+
+	s, err := Parse(strings.NewReader(string(original)))
+	if err != nil {
+		t.Fatalf("test setup: Parse failed: %v", err)
+	}
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatalf("test setup: json.Marshal failed: %v", err)
+	}
+	var fromJSON Stage
+	if err := json.Unmarshal(raw, &fromJSON); err != nil {
+		t.Fatalf("test setup: json.Unmarshal failed: %v", err)
+	}
+
+	out, err := SerializeDef(original, fromJSON)
+	if err != nil {
+		t.Fatalf("SerializeDef returned an error: %v", err)
+	}
+	if !bytes.Equal(out, original) {
+		t.Fatalf("expected the original bytes back\n--- got ---\n%q\n--- want ---\n%q", out, original)
+	}
+}
+
+// TestSerializeDef_ShiftJISStageRenamed_IsStillAnEdit checks the
+// comparison did not become blind: a real edit to such a stage still
+// reaches the output.
+func TestSerializeDef_ShiftJISStageRenamed_IsStillAnEdit(t *testing.T) {
+	original := []byte("[Info]\nname = \"\x93\xfa\x96\x7b\"\n\n[BG sky]\ntype = normal\nspriteno = 0,0\n")
+
+	s, err := Parse(strings.NewReader(string(original)))
+	if err != nil {
+		t.Fatalf("test setup: Parse failed: %v", err)
+	}
+	s.Name = "Renamed"
+
+	out, err := SerializeDef(original, s)
+	if err != nil {
+		t.Fatalf("SerializeDef returned an error: %v", err)
+	}
+	if !strings.Contains(string(out), "Renamed") {
+		t.Fatalf("expected the edited name in the output, got:\n%s", out)
+	}
+}
+
+// TestSerializeDef_ShiftJISStageEditedInGo_KeepsUntouchedBytes covers a Go
+// caller (the desktop editor) that never goes through JSON: an edit
+// elsewhere must not turn the stage's other Shift-JIS bytes into U+FFFD.
+func TestSerializeDef_ShiftJISStageEditedInGo_KeepsUntouchedBytes(t *testing.T) {
+	original := []byte("[Info]\nname = \"\x93\xfa\x96\x7b\"\n\n[BGDef]\nspr = \x94\x77\x8c\x69.sff\n\n[BG \x8b\xf3]\ntype = normal\nspriteno = 0,0\n")
+
+	s, err := Parse(strings.NewReader(string(original)))
+	if err != nil {
+		t.Fatalf("test setup: Parse failed: %v", err)
+	}
+	s.Name = "Renamed"
+
+	out, err := SerializeDef(original, s)
+	if err != nil {
+		t.Fatalf("SerializeDef returned an error: %v", err)
+	}
+	if !bytes.Contains(out, []byte("spr = \x94\x77\x8c\x69.sff")) || !bytes.Contains(out, []byte("[BG \x8b\xf3]")) {
+		t.Fatalf("expected the untouched Shift-JIS bytes in the output, got:\n%q", out)
 	}
 }
