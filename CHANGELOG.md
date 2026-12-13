@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-14
+
 ### Fixed
 - A background controller whose section repeats `ctrlID`, `type`, `time` or `looptime` now keeps the first value, as Ikemen GO does, so it targets the same elements and plays at the same time; editing such a key in a save changes the line that is read.
 
@@ -160,7 +162,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/openkakutou/stage/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/openkakutou/stage/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/openkakutou/stage/compare/v0.18.2...v0.19.0
 [0.18.2]: https://github.com/openkakutou/stage/compare/v0.18.1...v0.18.2
