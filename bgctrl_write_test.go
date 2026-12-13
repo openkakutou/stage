@@ -334,3 +334,24 @@ func TestSerializeDef_RealCtrlIDListStage_UnmodifiedIsByteExact(t *testing.T) {
 		t.Error("unmodified real stage with a ctrlid list is not byte-exact")
 	}
 }
+
+func TestSerializeDef_RepeatedKeysUnmodified_IsByteExact(t *testing.T) {
+	data := []byte(repeatedKeysStage)
+	got := editFixture(t, data, func(*Stage) {})
+	if got != repeatedKeysStage {
+		t.Fatalf("expected the original bytes back\n--- got ---\n%s", got)
+	}
+}
+
+func TestSerializeDef_RepeatedTypedKeyEdit_PatchesTheLineIkemenReads(t *testing.T) {
+	data := []byte(repeatedKeysStage)
+	got := editFixture(t, data, func(s *Stage) {
+		s.BGCtrlDefs[0].LoopTime = 99
+		s.BGCtrlDefs[0].Controllers[0].Time = 7
+	})
+	want := strings.Replace(repeatedKeysStage, "looptime = 10\n", "looptime = 99\n", 1)
+	want = strings.Replace(want, "time = 5\n", "time = 7\n", 1)
+	if got != want {
+		t.Fatalf("unexpected patch\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+}

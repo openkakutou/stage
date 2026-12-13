@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A background controller whose section repeats `ctrlID`, `type`, `time` or `looptime` now keeps the first value, as Ikemen GO does, so it targets the same elements and plays at the same time; editing such a key in a save changes the line that is read.
+
 ## [0.20.0] - 2026-12-13
 
 ### Added

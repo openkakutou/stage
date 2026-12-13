@@ -78,6 +78,9 @@ func Parse(r io.Reader) (Stage, error) {
 	var currentActionNumber int
 	var currentCtrlDef *BGCtrlDef
 	var currentCtrl *BGCtrl
+	// ctrlKeysSeen holds the typed keys met in the current [BGCtrlDef] or
+	// [BGCtrl] section, where the first occurrence of a key wins.
+	ctrlKeysSeen := map[string]bool{}
 
 	flushCurrent := func() {
 		if current != nil {
@@ -140,6 +143,7 @@ func Parse(r io.Reader) (Stage, error) {
 			}
 			if kind, name, ok := bgCtrlHeader(raw); ok {
 				currentSection = kind
+				ctrlKeysSeen = map[string]bool{}
 				if kind == sectionBGCtrlDef {
 					flushCurrentCtrlDef()
 					currentCtrlDef = &BGCtrlDef{Name: name}
@@ -287,14 +291,14 @@ func Parse(r io.Reader) (Stage, error) {
 			if currentCtrlDef == nil {
 				continue
 			}
-			if err := parseBGCtrlDefKey(currentCtrlDef, key, value, lineNumber); err != nil {
+			if err := parseBGCtrlDefKey(currentCtrlDef, ctrlKeysSeen, key, value, lineNumber); err != nil {
 				return Stage{}, err
 			}
 		case sectionBGCtrl:
 			if currentCtrl == nil {
 				continue
 			}
-			if err := parseBGCtrlKey(currentCtrl, key, value, lineNumber); err != nil {
+			if err := parseBGCtrlKey(currentCtrl, ctrlKeysSeen, key, value, lineNumber); err != nil {
 				return Stage{}, err
 			}
 		case "model":

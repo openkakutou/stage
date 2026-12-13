@@ -10,11 +10,12 @@ import (
 // bgctrlSection is the parser's view of one BGCtrlDef/BGCtrl section of the
 // original text: where its key lines are.
 type bgctrlSection struct {
-	header     int            // line index of the header
-	last       int            // line index of the last key line (header if none)
-	typed      map[string]int // typed key (BGCtrl: type, ctrlid, time; BGCtrlDef: ctrlid, looptime) -> last line index
-	isDef      bool           // BGCtrlDef section (only ctrlid/looptime are read) vs BGCtrl
-	paramLines []int          // line index of each Params entry, in order
+	header     int             // line index of the header
+	last       int             // line index of the last key line (header if none)
+	typed      map[string]int  // typed key (BGCtrl: type, ctrlid, time; BGCtrlDef: ctrlid, looptime) -> line index of its first occurrence, the one Parse reads
+	seen       map[string]bool // typed keys met so far, a "time" list included
+	isDef      bool            // BGCtrlDef section (only ctrlid/looptime are read) vs BGCtrl
+	paramLines []int           // line index of each Params entry, in order
 	paramKeys  []string
 }
 
@@ -46,7 +47,7 @@ func scanBGCtrlSections(lines []string) []bgctrlGroup {
 			if !ok {
 				continue
 			}
-			sec := bgctrlSection{header: i, last: i, typed: map[string]int{}, isDef: kind == sectionBGCtrlDef}
+			sec := bgctrlSection{header: i, last: i, typed: map[string]int{}, seen: map[string]bool{}, isDef: kind == sectionBGCtrlDef}
 			switch {
 			case kind == sectionBGCtrlDef:
 				groups = append(groups, bgctrlGroup{section: sec})
@@ -68,10 +69,13 @@ func scanBGCtrlSections(lines []string) []bgctrlGroup {
 		cur.last = i
 		lower := strings.ToLower(key)
 		if cur.isDef {
-			if lower == "ctrlid" || lower == "looptime" {
+			if (lower == "ctrlid" || lower == "looptime") && isFirstOccurrence(cur.seen, lower) {
 				cur.typed[lower] = i
 			}
 			continue
+		}
+		if isBGCtrlTypedKey(lower) && !isFirstOccurrence(cur.seen, lower) {
+			continue // Parse reads the first occurrence only
 		}
 		switch lower {
 		case "type", "ctrlid":

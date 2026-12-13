@@ -173,9 +173,25 @@ func formatCtrlIDs(ids []int) string {
 	return strings.Join(parts, ", ")
 }
 
-// parseBGCtrlDefKey applies one key=value pair of a "[BGCtrlDef]" section.
-func parseBGCtrlDefKey(def *BGCtrlDef, key, value string, lineNumber int) error {
+// isFirstOccurrence reports whether lower is met for the first time in the
+// section whose keys seen records, and records it. Ikemen GO keeps the first
+// occurrence of a repeated key (IniSection.Parse, src/common.go:1085-1088 @
+// 54d4148a), so a later typed key is skipped, even when invalid.
+func isFirstOccurrence(seen map[string]bool, lower string) bool {
+	if seen[lower] {
+		return false
+	}
+	seen[lower] = true
+	return true
+}
+
+// parseBGCtrlDefKey applies one key=value pair of a "[BGCtrlDef]" section;
+// seen holds the section's typed keys met so far.
+func parseBGCtrlDefKey(def *BGCtrlDef, seen map[string]bool, key, value string, lineNumber int) error {
 	lower := strings.ToLower(key)
+	if (lower == "looptime" || lower == "ctrlid") && !isFirstOccurrence(seen, lower) {
+		return nil
+	}
 	switch lower {
 	case "looptime":
 		n, err := parseBGCtrlInt(lower, value, lineNumber)
@@ -191,9 +207,13 @@ func parseBGCtrlDefKey(def *BGCtrlDef, key, value string, lineNumber int) error 
 
 // parseBGCtrlKey applies one key=value pair of a "[BGCtrl]" section. A "time"
 // written as Ikemen's comma-separated list is not interpreted: Time stays 0
-// and the raw text is kept in Params under "time".
-func parseBGCtrlKey(c *BGCtrl, key, value string, lineNumber int) error {
+// and the raw text is kept in Params under "time". seen holds the section's
+// typed keys met so far; other keys are all kept, in file order.
+func parseBGCtrlKey(c *BGCtrl, seen map[string]bool, key, value string, lineNumber int) error {
 	lower := strings.ToLower(key)
+	if isBGCtrlTypedKey(lower) && !isFirstOccurrence(seen, lower) {
+		return nil
+	}
 	switch lower {
 	case "type":
 		c.Type = strings.ToLower(strings.TrimSpace(value))
@@ -213,4 +233,10 @@ func parseBGCtrlKey(c *BGCtrl, key, value string, lineNumber int) error {
 		c.Params = append(c.Params, BGCtrlParam{Key: lower, Value: value})
 	}
 	return nil
+}
+
+// isBGCtrlTypedKey reports whether lower is a key of a "[BGCtrl]" section
+// read into its own BGCtrl field rather than kept in Params.
+func isBGCtrlTypedKey(lower string) bool {
+	return lower == "type" || lower == "time" || lower == "ctrlid"
 }

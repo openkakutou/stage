@@ -428,3 +428,51 @@ func TestBGCtrl_JSON_CtrlIDsKeyIsAnArrayOrNull(t *testing.T) {
 		}
 	}
 }
+
+// repeatedKeysStage repeats every typed key of a [BGCtrlDef] and a [BGCtrl]
+// section. Ikemen GO keeps the first occurrence of a key in a section
+// (IniSection.Parse, src/common.go:1085-1088 @ 54d4148a).
+const repeatedKeysStage = `[BGCtrlDef Door]
+ctrlID = 1
+looptime = 10
+ctrlID = 2
+looptime = 20
+
+[BGCtrl Open]
+type = Visible
+time = 5
+ctrlID = 3
+value = 0
+type = Enable
+time = 1, 2, 3
+ctrlID =
+time = oops
+value = 1
+`
+
+func TestParse_BGCtrlRepeatedKeys_FirstOccurrenceWins(t *testing.T) {
+	s := mustParseBytes(t, []byte(repeatedKeysStage))
+
+	def := s.BGCtrlDefs[0]
+	if !reflect.DeepEqual(def.CtrlIDs, []int{1}) || def.LoopTime != 10 {
+		t.Errorf("group: expected ctrlIDs [1] and looptime 10, got %v and %d", def.CtrlIDs, def.LoopTime)
+	}
+	c := def.Controllers[0]
+	if c.Type != "visible" || c.Time != 5 || !reflect.DeepEqual(c.CtrlIDs, []int{3}) {
+		t.Errorf("controller: expected type visible, time 5, ctrlIDs [3], got %q, %d, %v", c.Type, c.Time, c.CtrlIDs)
+	}
+	want := []BGCtrlParam{{Key: "value", Value: "0"}, {Key: "value", Value: "1"}}
+	if !reflect.DeepEqual(c.Params, want) {
+		t.Errorf("params: expected %v (no later time list), got %v", want, c.Params)
+	}
+}
+
+func TestParse_BGCtrlFirstTimeIsAList_LaterSingleTimeIgnored(t *testing.T) {
+	s := mustParseBytes(t, []byte("[BGCtrlDef]\n[BGCtrl]\ntype = visible\ntime = 1, 2, 3\ntime = 9\n"))
+
+	c := s.BGCtrlDefs[0].Controllers[0]
+	want := []BGCtrlParam{{Key: "time", Value: "1, 2, 3"}}
+	if c.Time != 0 || !reflect.DeepEqual(c.Params, want) {
+		t.Errorf("expected Time 0 and the list kept in Params, got %d and %v", c.Time, c.Params)
+	}
+}
