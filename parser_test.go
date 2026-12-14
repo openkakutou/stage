@@ -877,3 +877,111 @@ type errorReader struct{}
 func (errorReader) Read(_ []byte) (int, error) {
 	return 0, errors.New("boom")
 }
+
+func TestParse_RepeatedLayerNo_FirstValueWins(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG x]\ntype = normal\nlayerno = 0\nlayerno = 1\n"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := s.Elements[0].LayerNo; got != 0 {
+		t.Errorf("expected LayerNo 0 from the first line, got %d", got)
+	}
+}
+
+func TestParse_RepeatedStartSpritenoAndID_FirstValueWins(t *testing.T) {
+	src := "[BG x]\ntype = normal\nstart = 1,2\nspriteno = 3,4\nid = 7\nstart = 5,6\nspriteno = 8,9\nid = 10\n"
+	s, err := Parse(strings.NewReader(src))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	el := s.Elements[0]
+	if el.StartX != 1 || el.StartY != 2 {
+		t.Errorf("expected start 1,2, got %v,%v", el.StartX, el.StartY)
+	}
+	if el.Sprite != (SpriteRef{Group: 3, Image: 4}) || el.NoSprite {
+		t.Errorf("expected sprite 3,4, got %+v (NoSprite %v)", el.Sprite, el.NoSprite)
+	}
+	if el.ID != 7 {
+		t.Errorf("expected ID 7, got %d", el.ID)
+	}
+}
+
+func TestParse_RepeatedKeyWithOtherCase_FirstValueWins(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG x]\ntype = normal\nLayerNo = 0\nlayerno = 1\n"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := s.Elements[0].LayerNo; got != 0 {
+		t.Errorf("expected LayerNo 0, got %d", got)
+	}
+}
+
+func TestParse_MalformedLaterDuplicate_LoadsWithFirstValue(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG x]\ntype = normal\nlayerno = 2\nlayerno = x\n"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := s.Elements[0].LayerNo; got != 2 {
+		t.Errorf("expected LayerNo 2, got %d", got)
+	}
+}
+
+func TestParse_EmptyFirstStart_KeepsDefaultAndBlocksLaterLine(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG x]\ntype = normal\nstart =\nstart = 5,6\n"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if el := s.Elements[0]; el.StartX != 0 || el.StartY != 0 {
+		t.Errorf("expected start 0,0, got %v,%v", el.StartX, el.StartY)
+	}
+}
+
+func TestParse_LoneEmptyStart_LoadsWithDefault(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG x]\ntype = normal\nstart =\n"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if el := s.Elements[0]; el.StartX != 0 || el.StartY != 0 {
+		t.Errorf("expected start 0,0, got %v,%v", el.StartX, el.StartY)
+	}
+}
+
+func TestParse_EmptySpriteno_LeavesNoSprite(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG x]\ntype = normal\nspriteno =\n"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !s.Elements[0].NoSprite {
+		t.Errorf("expected NoSprite to stay true, got %+v", s.Elements[0])
+	}
+}
+
+func TestParse_KeyLineWithoutEquals_BlocksLaterLine(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG x]\ntype = normal\nlayerno 1\nlayerno = 2\n"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := s.Elements[0].LayerNo; got != 0 {
+		t.Errorf("expected LayerNo 0, got %d", got)
+	}
+}
+
+func TestParse_KeyNameEndsAtSpace_ReadsValueAfterEquals(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG x]\ntype = normal\nlayerno junk = 3\n"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := s.Elements[0].LayerNo; got != 3 {
+		t.Errorf("expected LayerNo 3, got %d", got)
+	}
+}
+
+func TestParse_TypeLineWithoutEquals_IsUntypedAndBlocksLaterType(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG x]\ntype normal\ntype = normal\nlayerno = 1\n"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if el := s.Elements[0]; el.Type != BGElementUntyped || el.LayerNo != 0 {
+		t.Errorf("expected untyped element at defaults, got %+v", el)
+	}
+}

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A background element whose section repeats a key now keeps the first value, as Ikemen GO does, so a layer written with `layerno = 0` then `layerno = 1` is drawn behind the fighters instead of in front; a repeated line with a malformed value, or a key given an empty value, no longer stops the stage from loading.
+
 ## [0.21.0] - 2026-12-14
 
 ### Added

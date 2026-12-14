@@ -61,6 +61,14 @@ engines accept both.
   but reads none of its other keys and draws nothing, so `Parse` leaves it at
   its defaults and does not validate those keys. A dummy or video element
   does not read `spriteno` or `actionno`.
+- Within a `[BG <name>]` section, only the first occurrence of a key is
+  read, key names matched case-insensitively, as Ikemen GO's
+  `IniSection.Parse` does: a later repeat is neither read nor validated, so
+  a malformed one does not fail `Parse`. A line is split as Ikemen GO splits
+  it — the name ends at the first `=`, space or tab, and a line with no `=`
+  (`layerno 1`) is an occurrence with an empty value. A key with an empty
+  value keeps its default. Other sections still split on the first `=` and
+  skip a line without one (backlog item 031).
 - A `[StageInfo]` section present but omitting `xscale`/`yscale` defaults
   `BGdef.XScale`/`YScale` to `1` (no scaling), matching MUGEN/Ikemen GO's
   own default — a file with no `[StageInfo]` section at all leaves them at

@@ -253,3 +253,38 @@ func TestSerializeDef_UnmodifiedUnusualTypes_ProduceByteIdenticalOutput(t *testi
 		}
 	}
 }
+
+func TestSerializeDef_RepeatedBGKeysNoEdits_ProducesByteIdenticalOutput(t *testing.T) {
+	original := []byte("[BG x]\ntype = normal\nlayerno = 0\nlayerno = 1\nstart =\nstart = 5,6\n")
+	s, err := Parse(strings.NewReader(string(original)))
+	if err != nil {
+		t.Fatalf("test setup: Parse failed: %v", err)
+	}
+	out, err := SerializeDef(original, s)
+	if err != nil {
+		t.Fatalf("SerializeDef returned an error: %v", err)
+	}
+	if string(out) != string(original) {
+		t.Fatalf("expected byte-identical output\n--- got ---\n%s", out)
+	}
+}
+
+func TestSerializeDef_RepeatedBGKeysEdited_ParsesBackWithEditedValue(t *testing.T) {
+	original := []byte("[BG x]\ntype = normal\nspriteno = 0,0\nlayerno = 0\nlayerno = 1\n")
+	s, err := Parse(strings.NewReader(string(original)))
+	if err != nil {
+		t.Fatalf("test setup: Parse failed: %v", err)
+	}
+	s.Elements[0].LayerNo = 4
+	out, err := SerializeDef(original, s)
+	if err != nil {
+		t.Fatalf("SerializeDef returned an error: %v", err)
+	}
+	back, err := Parse(bytes.NewReader(out))
+	if err != nil {
+		t.Fatalf("saved text does not parse: %v\n%s", err, out)
+	}
+	if got := back.Elements[0].LayerNo; got != 4 {
+		t.Errorf("expected LayerNo 4 after save, got %d\n%s", got, out)
+	}
+}

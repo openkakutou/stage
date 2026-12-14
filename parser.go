@@ -75,10 +75,11 @@ func Parse(r io.Reader) (Stage, error) {
 	stage.StageBoundaries.Left, stage.StageBoundaries.Right = -1000, 1000
 	var elements []BGElement
 	var current *BGElement
-	// currentKeys buffers the current element's keys, other than the type,
-	// until the section ends (the type line may follow them); currentTypeSeen is set by its first type line.
+	// currentKeys buffers the first occurrence of each of the current
+	// element's keys, other than the type, until the section ends (the type
+	// line may follow them); currentSeen records the keys met so far.
 	var currentKeys []bgKeyLine
-	currentTypeSeen := false
+	currentSeen := map[string]bool{}
 	var currentSection string
 	var currentAnimation *BGAnimation
 	var currentActionNumber int
@@ -152,7 +153,7 @@ func Parse(r io.Reader) (Stage, error) {
 			if name, ok := bgElementName(raw); ok {
 				el := newBGElement(name)
 				current = &el
-				currentTypeSeen = false
+				currentSeen = map[string]bool{}
 				currentSection = "bg"
 				continue
 			}
@@ -220,6 +221,13 @@ func Parse(r io.Reader) (Stage, error) {
 			}
 			loopStartAtLastFrame = currentAnimation.LoopStart
 			currentAnimation.Frames = append(currentAnimation.Frames, frame)
+			continue
+		}
+
+		if currentSection == "bg" {
+			if current != nil {
+				bufferBGElementLine(current, &currentKeys, currentSeen, line, lineNumber)
+			}
 			continue
 		}
 
@@ -295,22 +303,6 @@ func Parse(r io.Reader) (Stage, error) {
 			if err := parseBoundKey(&stage, key, value, lineNumber); err != nil {
 				return Stage{}, err
 			}
-		case "bg":
-			if current == nil {
-				continue
-			}
-			if strings.EqualFold(key, "type") {
-				// Ikemen GO keeps the first type line and its raw value,
-				// quotes included (src/common.go:1083-1088, src/stage.go:218
-				// @ 54d4148a).
-				if !currentTypeSeen {
-					currentTypeSeen = true
-					rawValue := line[strings.IndexByte(line, '=')+1:]
-					current.Type = bgElementTypeFromValue(rawValue)
-				}
-				continue
-			}
-			currentKeys = append(currentKeys, bgKeyLine{key, value, lineNumber})
 		case sectionBGCtrlDef:
 			if currentCtrlDef == nil {
 				continue
@@ -367,8 +359,46 @@ type bgKeyLine struct {
 	lineNumber int
 }
 
-// applyBGElementKeys applies the keys Ikemen GO reads for el's type, in file
-// order: none for an untyped element (src/stage.go:215-217, 231-232 @
+// splitBGElementLine splits a "[BG …]" section line as Ikemen GO's
+// IniSection.Parse does (src/common.go:1076-1084 @ 54d4148a): the name runs
+// up to the first '=', space or tab and must be non-empty; the value is what
+// follows the first '=', trimmed, and empty when the line has no '='.
+func splitBGElementLine(line string) (name, value string, ok bool) {
+	end := strings.IndexAny(line, "= \t")
+	if end <= 0 {
+		return "", "", false
+	}
+	eq := strings.IndexByte(line, '=')
+	if eq >= 0 {
+		value = strings.TrimSpace(line[eq+1:])
+	}
+	return line[:end], value, true
+}
+
+// bufferBGElementLine reads one line of el's section. Only the first
+// occurrence of a key counts (src/common.go:1085-1088 @ 54d4148a), even when
+// its value is empty, so a later duplicate is neither read nor validated. The
+// type is set at once, from its raw value, quotes included (src/stage.go:218
+// @ 54d4148a); any other key is buffered in keys until the section ends.
+func bufferBGElementLine(el *BGElement, keys *[]bgKeyLine, seen map[string]bool, line string, lineNumber int) {
+	name, value, ok := splitBGElementLine(line)
+	if !ok {
+		return
+	}
+	lower := strings.ToLower(name)
+	if !isFirstOccurrence(seen, lower) {
+		return
+	}
+	if lower == "type" {
+		el.Type = bgElementTypeFromValue(value)
+		return
+	}
+	*keys = append(*keys, bgKeyLine{name, unquoteStage(value), lineNumber})
+}
+
+// applyBGElementKeys applies the buffered keys Ikemen GO reads for el's type,
+// skipping an empty one (src/common.go:1102-1105, 1150-1153, 1190-1193 @
+// 54d4148a): none for an untyped element (src/stage.go:215-217, 231-232 @
 // 54d4148a), all but spriteno and actionno for a dummy or video one
 // (src/stage.go:310 @ 54d4148a). A key it skips is not validated either.
 func applyBGElementKeys(el *BGElement, keys []bgKeyLine) error {
@@ -376,6 +406,9 @@ func applyBGElementKeys(el *BGElement, keys []bgKeyLine) error {
 		return nil
 	}
 	for _, k := range keys {
+		if strings.TrimSpace(k.value) == "" {
+			continue
+		}
 		isSpriteOrAction := strings.EqualFold(k.key, "spriteno") || strings.EqualFold(k.key, "actionno")
 		if isSpriteOrAction && !el.Type.readsSpriteAndAction() {
 			continue
@@ -869,7 +902,8 @@ func stripStageComment(line string) string {
 // parseStageKeyValueLine splits a "key = value" line on its first '=',
 // trimming whitespace from both sides and removing a matching pair of
 // surrounding double quotes from the value. ok is false if line has no '='
-// or an empty key.
+// or an empty key. Ikemen GO splits every section as splitBGElementLine
+// does; moving the other sections to that rule is backlog item 031.
 func parseStageKeyValueLine(line string) (key, value string, ok bool) {
 	idx := strings.IndexByte(line, '=')
 	if idx == -1 {
