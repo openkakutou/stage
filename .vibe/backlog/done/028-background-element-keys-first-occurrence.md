@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Background element keys read from their first occurrence
@@ -12,6 +12,6 @@ Found by the review of item 027 (2026-12-14). How often real stages repeat a key
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO compatibility; Ikemen GO is the reference.
 
 ## Acceptance Criteria
-- [ ] A key repeated in a background element section is read from its first occurrence, as Ikemen GO does (cited)
-- [ ] A malformed later duplicate does not stop the stage from loading
-- [ ] A save of an unmodified file stays byte-exact; an edit patches the line Ikemen GO reads
+- [x] A key repeated in a background element section is read from its first occurrence, as Ikemen GO does (cited)
+- [x] A malformed later duplicate does not stop the stage from loading
+- [x] A save of an unmodified file stays byte-exact; an edit patches the line Ikemen GO reads
