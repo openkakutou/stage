@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-14
+
 ### Fixed
 - A background element whose section repeats a key now keeps the first value, as Ikemen GO does, so a layer written with `layerno = 0` then `layerno = 1` is drawn behind the fighters instead of in front; a repeated line with a malformed value, or a key given an empty value, no longer stops the stage from loading.
 
@@ -173,7 +175,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/openkakutou/stage/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/openkakutou/stage/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/openkakutou/stage/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/openkakutou/stage/compare/v0.19.0...v0.20.0
