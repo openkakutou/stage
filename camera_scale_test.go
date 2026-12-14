@@ -85,7 +85,7 @@ func TestParse_CameraAndBGScaleKeysAbsent_UseIkemenDefaults(t *testing.T) {
 // yscale) to zoffset; a later element with the same id is ignored.
 func TestParse_ZOffsetLink_AddsFirstMatchingElementStartYTimesYScale(t *testing.T) {
 	src := "[StageInfo]\nzoffset = 10\nzoffsetlink = 7\nyscale = 0.5\n" +
-		"[BG a]\nid = 7\nstart = 0,101\n[BG b]\nid = 7\nstart = 0,900\n"
+		"[BG a]\ntype = normal\nid = 7\nstart = 0,101\n[BG b]\ntype = normal\nid = 7\nstart = 0,900\n"
 	s, err := Parse(strings.NewReader(src))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -101,7 +101,7 @@ func TestParse_ZOffsetLink_AddsFirstMatchingElementStartYTimesYScale(t *testing.
 // TestParse_ScaleStartSingleValue_SetsXOnly mirrors readF32ForStage
 // (common.go:1192): a single value fills only the first component.
 func TestParse_ScaleStartSingleValue_SetsXOnly(t *testing.T) {
-	s, err := Parse(strings.NewReader("[BG a]\nscalestart = 2\n"))
+	s, err := Parse(strings.NewReader("[BG a]\ntype = normal\nscalestart = 2\n"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -116,9 +116,9 @@ func TestParse_MalformedCameraAndBGScaleValues_Error(t *testing.T) {
 		"startx":      "[Camera]\nstartx = x\n",
 		"starty":      "[Camera]\nstarty = y\n",
 		"zoffsetlink": "[StageInfo]\nzoffsetlink = z\n",
-		"scalestart":  "[BG a]\nscalestart = a,1\n",
-		"scaledelta":  "[BG a]\nscaledelta = 1,b\n",
-		"xscale":      "[BG a]\nxscale = q\n",
+		"scalestart":  "[BG a]\nscalestart = a,1\ntype = normal\n",
+		"scaledelta":  "[BG a]\nscaledelta = 1,b\ntype = normal\n",
+		"xscale":      "[BG a]\nxscale = q\ntype = normal\n",
 	}
 	for key, src := range cases {
 		_, err := Parse(strings.NewReader(src))

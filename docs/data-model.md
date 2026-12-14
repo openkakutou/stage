@@ -49,15 +49,16 @@ Stage-level settings, sourced from the `.def` `[BGDef]`, `[StageInfo]`, and
 ## `BGElement`
 
 A single `[BG element_name]` section — one layer of the stage's background.
-`Type` selects which of the format's three element kinds it is; each kind
-uses a different subset of the remaining fields.
+`Type` selects which of the format's five element kinds it is, or none
+(an untyped element, which Ikemen GO keeps but never draws); each kind uses a
+different subset of the remaining fields.
 
 | Field | `.def` origin | Meaning |
 |---|---|---|
 | `Name` | `[BG <name>]` section header | The element's section name |
-| `Type` | `type` | `BGElementNormal` (static sprite), `BGElementParallax` (depth-scrolling), or `BGElementAnim` (`.air`-driven) |
-| `Sprite` | `spriteno` | Static sprite reference (`SpriteRef{Group, Image}`) — used by Normal/Parallax, zero-value for Anim |
-| `ActionNumber` | `actionno` | `.air` action number this element plays — used only by Anim |
+| `Type` | `type`, read by its first letter | `BGElementNormal` (static sprite), `BGElementParallax` (depth-scrolling), `BGElementAnim` (`.air`-driven), `BGElementVideo`, `BGElementDummy` (drawn nothing, kept for controllers), or `BGElementUntyped` (no usable type: no other key read) |
+| `Sprite` | `spriteno` | Static sprite reference (`SpriteRef{Group, Image}`) — used by Normal/Parallax, zero for every other type |
+| `ActionNumber` | `actionno` | `.air` action number this element plays — Anim, and a parallax element or a normal one without `spriteno`; 0 for dummy, video and untyped |
 | `LayerNo` | `layerno` | Draw order relative to characters: `0` behind, `1` in front |
 | `StartX`, `StartY` | `start` | Starting position, in local coordinate units |
 | `DeltaX`, `DeltaY` | `delta` | Scroll ratio per unit of camera movement (fractional — this is how parallax depth is expressed) |

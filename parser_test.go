@@ -288,20 +288,147 @@ xscale = not-a-number
 	}
 }
 
-func TestParse_MissingTypeKey_DefaultsElementToNormal(t *testing.T) {
-	src := `[BG plain]
-spriteno = 4,0
-`
+// Ikemen GO reads a BG element's type by the first letter of its value,
+// case-insensitive (src/stage.go:211-232 @ 54d4148a).
+func TestParse_ElementTypeValue_IsReadByFirstLetter(t *testing.T) {
+	cases := []struct {
+		value string
+		want  BGElementType
+	}{
+		{"normal", BGElementNormal},
+		{"N", BGElementNormal},
+		{"anim", BGElementAnim},
+		{"anime", BGElementAnim},
+		{"anim0", BGElementAnim},
+		{"Parallax", BGElementParallax},
+		{"Anim", BGElementAnim},
+		{"VIDEO", BGElementVideo},
+		{"Dummy", BGElementDummy},
+		{"p", BGElementParallax},
+		{"video", BGElementVideo},
+		{"d", BGElementDummy},
+		{"dummy", BGElementDummy},
+	}
+	for _, c := range cases {
+		s, err := Parse(strings.NewReader("[BG x]\nType = " + c.value + "\nlayerno = 1\n"))
+		if err != nil {
+			t.Fatalf("type = %q: unexpected error: %v", c.value, err)
+		}
+		if len(s.Elements) != 1 {
+			t.Fatalf("type = %q: expected 1 element, got %+v", c.value, s.Elements)
+		}
+		if s.Elements[0].Type != c.want {
+			t.Errorf("type = %q: expected %q, got %+v", c.value, c.want, s.Elements)
+		}
+		if s.Elements[0].LayerNo != 1 {
+			t.Errorf("type = %q: expected layerno 1 to be read, got %d", c.value, s.Elements[0].LayerNo)
+		}
+	}
+}
 
-	s, err := Parse(strings.NewReader(src))
+func TestParse_DummyAndVideoElements_KeepIDAndStartButNotSpriteOrAction(t *testing.T) {
+	for _, typ := range []string{"dummy", "video"} {
+		s, err := Parse(strings.NewReader("[BG x]\ntype = " + typ + "\nid = 7\nstart = 5,6\nspriteno = 3,4\nactionno = 9\n"))
+		if err != nil {
+			t.Fatalf("%s: unexpected error: %v", typ, err)
+		}
+		el := s.Elements[0]
+		if el.ID != 7 || el.StartX != 5 || el.StartY != 6 {
+			t.Errorf("%s: expected id 7 and start 5,6, got %+v", typ, el)
+		}
+		if el.Sprite != (SpriteRef{}) || !el.NoSprite || el.ActionNumber != 0 {
+			t.Errorf("%s: expected spriteno and actionno ignored, got %+v", typ, el)
+		}
+	}
+}
+
+// An element whose type is absent, empty or starts with an unknown letter
+// stays untyped: Ikemen GO keeps it at its defaults, reads none of its other
+// keys and draws nothing (src/stage.go:215-217, 231-232 @ 54d4148a).
+func TestParse_UntypedElement_StaysAtDefaults(t *testing.T) {
+	body := "id = 5\nspriteno = 4,0\nstart = 3,4\nlayerno = 1\ndelta = 2,2\nactionno = 8\n"
+	sources := map[string]string{
+		"absent":         "[BG x]\n" + body,
+		"keys around":    "[BG x]\nid = 5\nspriteno = 4,0\n" + "type = xyz\n" + "start = 3,4\nlayerno = 1\ndelta = 2,2\nactionno = 8\n",
+		"unknown letter": "[BG x]\ntype = xyz\n" + body,
+		"empty":          "[BG x]\ntype =\n" + body,
+		"type last":      "[BG x]\n" + body + "type = \n",
+	}
+	want := BGElement{Name: "x", NoSprite: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
+	for name, src := range sources {
+		s, err := Parse(strings.NewReader(src))
+		if err != nil {
+			t.Fatalf("%s: unexpected error: %v", name, err)
+		}
+		if len(s.Elements) != 1 || s.Elements[0] != want {
+			t.Errorf("%s: expected %+v, got %+v", name, want, s.Elements)
+		}
+	}
+}
+
+// Ikemen GO keeps the raw value of a type line, quotes included
+// (src/stage.go:218, src/common.go:1083-1088 @ 54d4148a), so a value that does
+// not start with a letter is untyped.
+func TestParse_ElementTypeValue_NonLetterFirstCharacterIsUntyped(t *testing.T) {
+	for _, value := range []string{`"normal"`, "1normal"} {
+		s, err := Parse(strings.NewReader("[BG x]\ntype = " + value + "\nlayerno = 1\n"))
+		if err != nil {
+			t.Fatalf("type = %s: unexpected error: %v", value, err)
+		}
+		if s.Elements[0].Type != BGElementUntyped || s.Elements[0].LayerNo != 0 {
+			t.Errorf("type = %s: expected an untyped element at defaults, got %+v", value, s.Elements[0])
+		}
+	}
+}
+
+// Only the first type line of a section counts.
+func TestParse_ElementTypeValue_FirstTypeLineWins(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG x]\ntype = anim\ntype = normal\n"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(s.Elements) != 1 {
-		t.Fatalf("expected 1 Element, got %d", len(s.Elements))
+	if s.Elements[0].Type != BGElementAnim {
+		t.Errorf("expected anim from the first type line, got %q", s.Elements[0].Type)
 	}
-	if s.Elements[0].Type != BGElementNormal {
-		t.Errorf("expected a missing type key to default to BGElementNormal, got %q", s.Elements[0].Type)
+}
+
+func TestParse_UntypedFirstTypeLine_LaterTypeLineIgnored(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG x]\ntype = xyz\ntype = normal\nlayerno = 1\n"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if s.Elements[0].Type != BGElementUntyped || s.Elements[0].LayerNo != 0 {
+		t.Errorf("expected an untyped element at defaults, got %+v", s.Elements[0])
+	}
+}
+
+// Ikemen GO never reads the keys it ignores, so a malformed one does not stop
+// the stage from loading.
+func TestParse_IgnoredKeysMalformed_ParsesWithoutError(t *testing.T) {
+	sources := map[string]string{
+		"dummy spriteno": "[BG x]\ntype = dummy\nspriteno = 10\n",
+		"video actionno": "[BG x]\ntype = video\nactionno = abc\n",
+		"untyped start":  "[BG x]\nstart = abc\n",
+		"untyped sprite": "[BG x]\nspriteno = 10\nactionno = z\n",
+	}
+	for name, src := range sources {
+		if _, err := Parse(strings.NewReader(src)); err != nil {
+			t.Errorf("%s: unexpected error: %v", name, err)
+		}
+	}
+}
+
+func TestParse_ReadKeyMalformedAfterTypeLine_ErrorNamesItsLine(t *testing.T) {
+	_, err := Parse(strings.NewReader("[BG x]\nlayerno = abc\ntype = normal\n"))
+	if err == nil || !strings.Contains(err.Error(), "line 2") {
+		t.Errorf("expected an error naming line 2, got %v", err)
+	}
+}
+
+func TestParse_ReadKeyMalformedBeforeNextHeader_ErrorNamesItsLine(t *testing.T) {
+	_, err := Parse(strings.NewReader("[BG x]\ntype = normal\nlayerno = abc\n[BG y]\ntype = normal\n"))
+	if err == nil || !strings.Contains(err.Error(), "line 3") {
+		t.Errorf("expected an error naming line 3, got %v", err)
 	}
 }
 
@@ -677,6 +804,7 @@ zoomout = notafloat
 func TestParse_MalformedCommaPairValue_ReturnsLineNumberedError(t *testing.T) {
 	src := `[BG broken]
 spriteno = notapair
+type = normal
 `
 
 	_, err := Parse(strings.NewReader(src))

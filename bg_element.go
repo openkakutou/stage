@@ -1,16 +1,17 @@
 package stage
 
-// BGElementType is a BG element's rendering behavior, matching the literal
-// tokens used by the .def BG element "type" key.
-//
-// The zero value ("") is not a valid .def token: MUGEN treats a missing
-// "type" key as BGElementNormal, but applying that default is a parsing
-// concern (backlog item 002), not something this pure-data model encodes
-// silently — mirroring how air.Frame's fields carry no implicit defaults
-// of their own either.
+// BGElementType is a BG element's rendering behavior. Parse reads the .def
+// "type" key by its first letter, as Ikemen GO does; the constants are the
+// tokens a save writes.
 type BGElementType string
 
 const (
+	// BGElementUntyped is the zero value: an element whose "type" key is
+	// absent, empty or starts with an unknown letter. Ikemen GO keeps such an
+	// element in the list at its defaults, reads none of its other keys and
+	// draws nothing (src/stage.go:215-217, 231-232 @ 54d4148a). Parse resets
+	// it to those defaults.
+	BGElementUntyped BGElementType = ""
 	// BGElementNormal is a static sprite background element (.def BG
 	// element "type" = "normal").
 	BGElementNormal BGElementType = "normal"
@@ -21,7 +22,23 @@ const (
 	// action rather than a single static sprite (.def BG element "type" =
 	// "anim").
 	BGElementAnim BGElementType = "anim"
+	// BGElementVideo is a video background element (.def BG element "type"
+	// = "video"). Ikemen GO reads neither its spriteno nor its actionno
+	// (src/stage.go:310 @ 54d4148a).
+	BGElementVideo BGElementType = "video"
+	// BGElementDummy is a background element that draws nothing but keeps
+	// its id and position for BGCtrl (.def BG element "type" = "dummy").
+	// Ikemen GO reads neither its spriteno nor its actionno (src/stage.go:310
+	// @ 54d4148a).
+	BGElementDummy BGElementType = "dummy"
 )
+
+// readsSpriteAndAction reports whether Ikemen GO reads spriteno and actionno
+// for an element of this type: only normal, parallax and anim do
+// (src/stage.go:310 @ 54d4148a).
+func (t BGElementType) readsSpriteAndAction() bool {
+	return t == BGElementNormal || t == BGElementParallax || t == BGElementAnim
+}
 
 // SpriteRef identifies a sprite within the stage's sprite sheet by its
 // (group, image) pair (.def BG element "spriteno").
@@ -46,16 +63,19 @@ type BGElement struct {
 	// Sprite identifies the static sprite shown for a BGElementNormal or
 	// BGElementParallax element (.def BG element "spriteno"). Left at its
 	// zero value when Type is BGElementAnim, which uses ActionNumber
-	// instead.
+	// instead; Parse also leaves it zero, with NoSprite true, for a dummy,
+	// video or untyped element, whose spriteno Ikemen GO does not read.
 	Sprite SpriteRef `json:"sprite"`
-	// NoSprite is true when the element's section has no "spriteno" key.
-	// Ikemen GO plays the action of a normal element only then
+	// NoSprite is true when no spriteno was read: the key is absent, or the
+	// type (dummy, video, untyped) does not read it. Ikemen GO plays the
+	// action of a normal element only when spriteno is absent
 	// (src/stage.go:312-323 @ 54d4148a), so a save must not write one.
 	NoSprite bool `json:"noSprite"`
 	// ActionNumber is the .air animation action number this element plays
 	// when Type is BGElementAnim (.def BG element "actionno"). Ikemen GO
 	// also plays it for a parallax element, or a normal one without
-	// spriteno (src/stage.go:312-316 @ 54d4148a); it is kept for every type.
+	// spriteno (src/stage.go:312-316 @ 54d4148a). Parse leaves it 0 for a
+	// dummy, video or untyped element, whose actionno Ikemen GO does not read.
 	ActionNumber int `json:"actionNumber"`
 	// LayerNo selects draw order relative to characters: 0 draws behind
 	// characters, 1 draws in front of them (.def BG element "layerno").

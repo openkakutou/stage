@@ -3,9 +3,8 @@ package stage
 import "testing"
 
 func TestBGElementType_Constants_MatchDefFormatTokens(t *testing.T) {
-	// The exact string values matter: the future .def parser (backlog item
-	// 002) will map the file's literal "type" token onto these constants,
-	// so a wrong string here is a silent parser bug waiting to happen.
+	// The exact string values matter: they are the type tokens Serialize
+	// writes, and the table's distinct values keep the kinds apart.
 	cases := []struct {
 		name string
 		typ  BGElementType
@@ -14,18 +13,14 @@ func TestBGElementType_Constants_MatchDefFormatTokens(t *testing.T) {
 		{"normal", BGElementNormal, "normal"},
 		{"parallax", BGElementParallax, "parallax"},
 		{"anim", BGElementAnim, "anim"},
+		{"video", BGElementVideo, "video"},
+		{"dummy", BGElementDummy, "dummy"},
+		{"untyped", BGElementUntyped, ""},
 	}
 	for _, c := range cases {
 		if string(c.typ) != c.want {
 			t.Errorf("%s: expected BGElementType %q, got %q", c.name, c.want, string(c.typ))
 		}
-	}
-
-	// The three constants must be pairwise distinct, otherwise a switch on
-	// BGElement.Type could not actually distinguish the three kinds the
-	// acceptance criteria require.
-	if BGElementNormal == BGElementParallax || BGElementNormal == BGElementAnim || BGElementParallax == BGElementAnim {
-		t.Errorf("expected BGElementNormal, BGElementParallax and BGElementAnim to be pairwise distinct, got %q, %q, %q", BGElementNormal, BGElementParallax, BGElementAnim)
 	}
 }
 

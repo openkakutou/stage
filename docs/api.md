@@ -53,10 +53,14 @@ engines accept both.
 
 ### Defaults and tolerances
 
-- A `[BG <name>]` section with no `type` key defaults that element to
-  `BGElementNormal`, matching MUGEN's own behavior for a missing type — an
-  unrecognized `type` value falls back to the same default rather than
-  erroring.
+- A `[BG <name>]` section's `type` is read from the first letter of its
+  first `type` line, case-insensitive, as Ikemen GO does: `n` normal, `a`
+  anim, `p` parallax, `v` video, `d` dummy (`type = anime` is an anim
+  element). With no `type`, or a value starting with any other character
+  (quotes included), the element is `BGElementUntyped`: Ikemen GO keeps it
+  but reads none of its other keys and draws nothing, so `Parse` leaves it at
+  its defaults and does not validate those keys. A dummy or video element
+  does not read `spriteno` or `actionno`.
 - A `[StageInfo]` section present but omitting `xscale`/`yscale` defaults
   `BGdef.XScale`/`YScale` to `1` (no scaling), matching MUGEN/Ikemen GO's
   own default — a file with no `[StageInfo]` section at all leaves them at
@@ -114,9 +118,11 @@ reads back into an equivalent `Stage`.
   — a 2D (non-model) `Stage` serializes exactly as it did before this 3D
   extension existed.
 - A `BGElement`'s `Sprite` is written only for `BGElementNormal`/
-  `BGElementParallax`; its `ActionNumber` is written only for
-  `BGElementAnim` — mirroring which field `Parse` itself populates for
-  each `Type`.
+  `BGElementParallax` (not for a normal element that plays an action and had
+  no `spriteno`); its `ActionNumber`, and the action block it names, for
+  `BGElementAnim` and for a normal or parallax element whose action number
+  is set. A dummy or video element writes neither, and an untyped element is
+  written as its `[BG <name>]` header alone.
 - Serializing a zero-value `Stage` produces valid, re-parseable output
   (no elements, every numeric field written as `0`) rather than a
   malformed or panic-inducing file.

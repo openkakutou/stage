@@ -54,8 +54,10 @@ var actionHeaderAttemptPattern = regexp.MustCompile(`(?i)^\[\s*begin(\s|\]|$)`)
 // before parsing, and values may optionally be wrapped in double quotes,
 // which are removed.
 //
-// A "[BG <name>]" section missing its "type" key defaults that element to
-// BGElementNormal, matching MUGEN's own behavior for a missing type.
+// A BG element's "type" is read by the first letter of its value, as Ikemen
+// GO does. A section whose type is absent, empty or starts with another
+// letter yields an untyped element (Type ""), reset to its defaults since
+// Ikemen GO reads none of its other keys.
 //
 // An empty input returns a zero-value Stage and a nil error. A malformed
 // section header (missing closing bracket) still returns a descriptive
@@ -73,6 +75,10 @@ func Parse(r io.Reader) (Stage, error) {
 	stage.StageBoundaries.Left, stage.StageBoundaries.Right = -1000, 1000
 	var elements []BGElement
 	var current *BGElement
+	// currentKeys buffers the current element's keys, other than the type,
+	// until the section ends (the type line may follow them); currentTypeSeen is set by its first type line.
+	var currentKeys []bgKeyLine
+	currentTypeSeen := false
 	var currentSection string
 	var currentAnimation *BGAnimation
 	var currentActionNumber int
@@ -82,11 +88,17 @@ func Parse(r io.Reader) (Stage, error) {
 	// [BGCtrl] section, where the first occurrence of a key wins.
 	ctrlKeysSeen := map[string]bool{}
 
-	flushCurrent := func() {
-		if current != nil {
-			elements = append(elements, *current)
-			current = nil
+	flushCurrent := func() error {
+		if current == nil {
+			return nil
 		}
+		if err := applyBGElementKeys(current, currentKeys); err != nil {
+			return err
+		}
+		elements = append(elements, *current)
+		current = nil
+		currentKeys = nil
+		return nil
 	}
 	// loopStartAtLastFrame is the loop start in effect when the current
 	// action's last frame was read (Ikemen GO's ols, anim.go:383).
@@ -130,14 +142,17 @@ func Parse(r io.Reader) (Stage, error) {
 			if !strings.HasSuffix(line, "]") {
 				return Stage{}, fmt.Errorf("stage: line %d: malformed section header %q", lineNumber, line)
 			}
-			flushCurrent()
+			if err := flushCurrent(); err != nil {
+				return Stage{}, err
+			}
 			flushCurrentAnimation()
 			flushCurrentCtrl()
 
 			raw := strings.TrimSpace(line[1 : len(line)-1])
 			if name, ok := bgElementName(raw); ok {
-				// Ikemen GO's newBackGround defaults (stage.go:176-181).
-				current = &BGElement{Name: name, NoSprite: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
+				el := newBGElement(name)
+				current = &el
+				currentTypeSeen = false
 				currentSection = "bg"
 				continue
 			}
@@ -284,9 +299,18 @@ func Parse(r io.Reader) (Stage, error) {
 			if current == nil {
 				continue
 			}
-			if err := parseBGElementKey(current, key, value, lineNumber); err != nil {
-				return Stage{}, err
+			if strings.EqualFold(key, "type") {
+				// Ikemen GO keeps the first type line and its raw value,
+				// quotes included (src/common.go:1083-1088, src/stage.go:218
+				// @ 54d4148a).
+				if !currentTypeSeen {
+					currentTypeSeen = true
+					rawValue := line[strings.IndexByte(line, '=')+1:]
+					current.Type = bgElementTypeFromValue(rawValue)
+				}
+				continue
 			}
+			currentKeys = append(currentKeys, bgKeyLine{key, value, lineNumber})
 		case sectionBGCtrlDef:
 			if currentCtrlDef == nil {
 				continue
@@ -314,7 +338,9 @@ func Parse(r io.Reader) (Stage, error) {
 		// represents; its key=value lines are ignored.
 	}
 
-	flushCurrent()
+	if err := flushCurrent(); err != nil {
+		return Stage{}, err
+	}
 	flushCurrentAnimation()
 	flushCurrentCtrlDef()
 
@@ -322,18 +348,43 @@ func Parse(r io.Reader) (Stage, error) {
 		return Stage{}, fmt.Errorf("stage: reading stage definition source: %w", err)
 	}
 
-	// Every BG element defaults to BGElementNormal unless its "type" key
-	// said otherwise — applying that default is this parser's job, not the
-	// pure-data model's (see BGElementType's own doc comment).
-	for i := range elements {
-		if elements[i].Type == "" {
-			elements[i].Type = BGElementNormal
-		}
-	}
 	stage.Elements = elements
 	stage.BGdef.ResolvedZOffset = resolveZOffset(stage.BGdef, elements)
 
 	return stage, nil
+}
+
+// newBGElement returns an element at Ikemen GO's newBackGround defaults
+// (src/stage.go:176-181 @ 54d4148a).
+func newBGElement(name string) BGElement {
+	return BGElement{Name: name, NoSprite: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
+}
+
+// bgKeyLine is a key=value line of a "[BG <name>]" section with its line
+// number, buffered until the section ends.
+type bgKeyLine struct {
+	key, value string
+	lineNumber int
+}
+
+// applyBGElementKeys applies the keys Ikemen GO reads for el's type, in file
+// order: none for an untyped element (src/stage.go:215-217, 231-232 @
+// 54d4148a), all but spriteno and actionno for a dummy or video one
+// (src/stage.go:310 @ 54d4148a). A key it skips is not validated either.
+func applyBGElementKeys(el *BGElement, keys []bgKeyLine) error {
+	if el.Type == BGElementUntyped {
+		return nil
+	}
+	for _, k := range keys {
+		isSpriteOrAction := strings.EqualFold(k.key, "spriteno") || strings.EqualFold(k.key, "actionno")
+		if isSpriteOrAction && !el.Type.readsSpriteAndAction() {
+			continue
+		}
+		if err := parseBGElementKey(el, k.key, k.value, k.lineNumber); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // bgElementName reports whether raw (a section header's trimmed inner text,
@@ -570,20 +621,6 @@ func parseScalingKey(sc *Scaling, key, value string, lineNumber int) error {
 // to the element currently being built.
 func parseBGElementKey(el *BGElement, key, value string, lineNumber int) error {
 	switch {
-	case strings.EqualFold(key, "type"):
-		switch strings.ToLower(strings.TrimSpace(value)) {
-		case "normal":
-			el.Type = BGElementNormal
-		case "parallax":
-			el.Type = BGElementParallax
-		case "anim":
-			el.Type = BGElementAnim
-		default:
-			// An unrecognized type value is tolerated the same way an
-			// unrecognized key is — real MUGEN/Ikemen engines fall back to
-			// the normal default rather than rejecting the file.
-			el.Type = BGElementNormal
-		}
 	case strings.EqualFold(key, "id"):
 		n, err := strconv.Atoi(strings.TrimSpace(value))
 		if err != nil {
@@ -853,4 +890,27 @@ func unquoteStage(s string) string {
 		return s[1 : len(s)-1]
 	}
 	return s
+}
+
+// bgElementTypeFromValue maps a "type" value to an element type by its
+// first letter, case-insensitive, as Ikemen GO does (src/stage.go:211-232
+// @ 54d4148a). Any other first letter, or an empty value, is untyped.
+func bgElementTypeFromValue(value string) BGElementType {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return BGElementUntyped
+	}
+	switch value[0] {
+	case 'n', 'N':
+		return BGElementNormal
+	case 'a', 'A':
+		return BGElementAnim
+	case 'p', 'P':
+		return BGElementParallax
+	case 'v', 'V':
+		return BGElementVideo
+	case 'd', 'D':
+		return BGElementDummy
+	}
+	return BGElementUntyped
 }

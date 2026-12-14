@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Background elements of type video and dummy are recognised, as well as elements with no usable type, which Ikemen GO keeps but never draws.
+
+### Fixed
+- A background element's type is now read from its first letter, as Ikemen GO does, so a stage written with `type = anime` or `type = anim0` is animated instead of showing a still image; an element with no type, or a type Ikemen GO does not know, is no longer drawn, and the keys Ikemen GO ignores for it no longer stop the stage from loading.
+
 ## [0.20.1] - 2026-12-14
 
 ### Fixed

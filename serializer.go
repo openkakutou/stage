@@ -23,8 +23,9 @@ import (
 // zero value there (e.g. ZOffset 0, an element's Delta 0,0) is meaningful
 // data rather than an "unset" sentinel. A BGElement's Sprite is written
 // for BGElementNormal/BGElementParallax (see writesSprite); its ActionNumber, and the
-// action block it names, for BGElementAnim and for any other element whose
-// ActionNumber is set (see writesAction).
+// action block it names, for BGElementAnim and for a normal or parallax
+// element whose ActionNumber is set (see writesAction). A dummy or video
+// element writes neither, and an untyped one only its header.
 //
 // "[Model]", "[Scaling]", the "[Camera]" section's Near/Far/FOV/YShift
 // keys, and the "[PlayerInfo]" section's z-axis keys (topbound/botbound/
@@ -389,6 +390,14 @@ func writeBGElementSection(w io.Writer, el BGElement) error {
 	if _, err := fmt.Fprintf(w, "[BG %s]\n", el.Name); err != nil {
 		return fmt.Errorf("stage: writing [BG %s] header: %w", el.Name, err)
 	}
+	// An untyped element is only its header: Ikemen GO reads an absent type
+	// as untyped and none of the other keys (src/stage.go:215-217 @ 54d4148a).
+	if el.Type == BGElementUntyped {
+		if _, err := fmt.Fprintln(w); err != nil {
+			return fmt.Errorf("stage: writing section separator: %w", err)
+		}
+		return nil
+	}
 	if _, err := fmt.Fprintf(w, "type = %s\n", el.Type); err != nil {
 		return fmt.Errorf("stage: writing type: %w", err)
 	}
@@ -442,22 +451,28 @@ func writeBGElementSection(w io.Writer, el BGElement) error {
 }
 
 // writesAction reports whether el's actionno line is written: always for
-// an anim element, and for any other element whose ActionNumber is set,
-// since Ikemen GO plays the action of a non-normal element, or of a normal
-// one without spriteno (src/stage.go:312-316 @ 54d4148a). Action 0 on a
-// non-anim element cannot be told from an absent key and is not written.
+// an anim element, and for a normal or parallax element whose ActionNumber
+// is set, since Ikemen GO plays the action of a parallax element, or of a
+// normal one without spriteno (src/stage.go:312-316 @ 54d4148a). Action 0
+// on a non-anim element cannot be told from an absent key and is not
+// written. A dummy, video or untyped element never writes one, as Ikemen GO
+// does not read it (src/stage.go:310, 215-217 @ 54d4148a).
 func writesAction(el BGElement) bool {
+	if !el.Type.readsSpriteAndAction() {
+		return false
+	}
 	return el.Type == BGElementAnim || el.ActionNumber != 0
 }
 
-// writesSprite reports whether el's spriteno line is written: for every
-// element but an anim one, except a normal element that plays an action,
-// whose section had no spriteno and which no sprite was given since. Ikemen GO plays the action of a
-// normal element only when spriteno is absent (src/stage.go:312-323 @
-// 54d4148a), so writing "spriteno = 0,0" there would replace the
-// animation with a still sprite.
+// writesSprite reports whether el's spriteno line is written: for a normal
+// or parallax element, except a normal one that plays an action, whose section had no
+// spriteno and which no sprite was given since. Ikemen GO plays the action
+// of a normal element only when spriteno is absent (src/stage.go:312-323 @
+// 54d4148a), so writing "spriteno = 0,0" there would replace the animation
+// with a still sprite. An anim, dummy, video or untyped element never writes
+// one.
 func writesSprite(el BGElement) bool {
-	if el.Type == BGElementAnim {
+	if !el.Type.readsSpriteAndAction() || el.Type == BGElementAnim {
 		return false
 	}
 	actionOnly := el.Type == BGElementNormal && el.ActionNumber != 0 && el.NoSprite && el.Sprite == (SpriteRef{})

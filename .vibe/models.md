@@ -36,7 +36,7 @@ Stage-level settings sourced from `.def` `[BGDef]`/`[StageInfo]`/`[Camera]`.
 Defined in: `bgdef.go`
 
 ## BGElement
-One `[BG element_name]` section. `Type` selects which subset of fields is meaningful (Normal/Parallax use `Sprite`; Anim uses `ActionNumber`, which Ikemen GO also plays for a parallax element or a normal one without `spriteno`).
+One `[BG element_name]` section. `Type` selects which subset of fields is meaningful (Normal/Parallax use `Sprite`; Anim uses `ActionNumber`, which Ikemen GO also plays for a parallax element or a normal one without `spriteno`; dummy, video and untyped elements read neither).
 
 | Field | Type | `.def` origin |
 |---|---|---|
@@ -65,7 +65,7 @@ A BG element's controller-driven state at one tick, returned by `ResolveBGCtrlSt
 Defined in: `bgctrl_resolve.go`
 
 ## BGElementType
-String enum matching literal `.def` "type" tokens: `BGElementNormal` ("normal"), `BGElementParallax` ("parallax"), `BGElementAnim` ("anim"). Zero value ("") is not a valid token — defaulting a missing key to "normal" is a parser concern, not encoded here.
+String enum of the tokens a save writes: `BGElementNormal` ("normal"), `BGElementParallax` ("parallax"), `BGElementAnim` ("anim"), `BGElementVideo` ("video"), `BGElementDummy` ("dummy"). `Parse` reads a `.def` value by its first letter, as Ikemen GO does. The zero value `BGElementUntyped` ("") is an element with no usable type: Ikemen GO keeps it, reads none of its other keys and draws nothing (item 027).
 Defined in: `bg_element.go`
 
 ## SpriteRef

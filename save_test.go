@@ -232,3 +232,24 @@ func TestSerializeDef_ShiftJISStageEditedInGo_KeepsUntouchedBytes(t *testing.T) 
 		t.Fatalf("expected the untouched Shift-JIS bytes in the output, got:\n%q", out)
 	}
 }
+
+func TestSerializeDef_UnmodifiedUnusualTypes_ProduceByteIdenticalOutput(t *testing.T) {
+	cases := map[string]string{
+		"type anime": "[BG fire]\ntype = anime\nactionno = 3\n",
+		"no type":    "[BG ghost]\nid = 2\nspriteno = 1,0\n",
+	}
+	for name, src := range cases {
+		original := []byte("[BGDef]\nspr = stage0.sff\n\n" + src)
+		s, err := Parse(strings.NewReader(string(original)))
+		if err != nil {
+			t.Fatalf("%s: test setup: Parse failed: %v", name, err)
+		}
+		out, err := SerializeDef(original, s)
+		if err != nil {
+			t.Fatalf("%s: SerializeDef returned an error: %v", name, err)
+		}
+		if string(out) != string(original) {
+			t.Errorf("%s: expected byte-identical output\n--- got ---\n%s\n--- want ---\n%s", name, out, original)
+		}
+	}
+}

@@ -381,9 +381,9 @@ func (errorWriter) Write(_ []byte) (int, error) {
 }
 
 // TestSerialize_ParallaxElementWithAction_KeepsActionNoAndBlock covers
-// backlog item 024: Ikemen GO plays the action of any element that is not
-// "normal" (src/stage.go:312-316 @ 54d4148a), so a parallax element's
-// actionno and its [Begin Action] block must survive a save.
+// backlog item 024: Ikemen GO plays the action of a parallax element
+// (src/stage.go:312-316 @ 54d4148a), so its actionno and its [Begin Action]
+// block must survive a save.
 func TestSerialize_ParallaxElementWithAction_KeepsActionNoAndBlock(t *testing.T) {
 	anim := BGAnimation{Frames: []BGAnimFrame{{Sprite: SpriteRef{Group: 7, Image: 0}, Time: 5}}}
 	s := Stage{
@@ -492,5 +492,114 @@ func TestSerialize_NormalElementGivenASprite_WritesSpriteNo(t *testing.T) {
 
 	if !strings.Contains(buf.String(), "spriteno = 3,1") {
 		t.Errorf("expected spriteno = 3,1, got:\n%s", buf.String())
+	}
+}
+
+func TestSerialize_UntypedElement_WritesNoTypeLineAndRoundTrips(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG ghost]\nid = 3\n"))
+	if err != nil {
+		t.Fatalf("test setup: Parse failed: %v", err)
+	}
+
+	var buf strings.Builder
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	out := buf.String()
+	for _, line := range []string{"type =", "spriteno", "actionno"} {
+		if strings.Contains(out, line) {
+			t.Errorf("expected no %q line for an untyped element, got:\n%s", line, out)
+		}
+	}
+
+	back, err := Parse(strings.NewReader(out))
+	if err != nil {
+		t.Fatalf("re-parse failed: %v", err)
+	}
+	want := BGElement{Name: "ghost", NoSprite: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
+	if len(s.Elements) != 1 || s.Elements[0] != want {
+		t.Errorf("expected the parsed element at defaults with ID 0 despite id = 3, got %+v", s.Elements)
+	}
+	if len(back.Elements) != 1 || back.Elements[0] != want {
+		t.Errorf("expected the untyped element back unchanged, got %+v", back.Elements)
+	}
+}
+
+func TestSerialize_UntypedElement_WritesOnlyItsHeader(t *testing.T) {
+	s := Stage{Elements: []BGElement{{
+		Name: "ghost", ID: 3, Sprite: SpriteRef{Group: 1, Image: 2}, ActionNumber: 4,
+		LayerNo: 1, StartX: 5, StartY: 6, DeltaX: 0.5, DeltaY: 0.5, TileX: 1,
+	}}}
+
+	var buf strings.Builder
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.HasSuffix(buf.String(), "[BG ghost]\n\n") {
+		t.Errorf("expected the output to end with the bare [BG ghost] header, got:\n%s", buf.String())
+	}
+}
+
+func TestSerialize_DummyVideoUntyped_WriteNoSpriteActionNorBlock(t *testing.T) {
+	anim := BGAnimation{Frames: []BGAnimFrame{{Sprite: SpriteRef{Group: 7, Image: 0}, Time: 5}}}
+	for _, typ := range []BGElementType{BGElementDummy, BGElementVideo, BGElementUntyped} {
+		s := Stage{
+			Elements:   []BGElement{{Name: "e", Type: typ, Sprite: SpriteRef{Group: 2, Image: 1}, ActionNumber: 30}},
+			Animations: map[int]BGAnimation{30: anim},
+		}
+		var buf strings.Builder
+		if err := Serialize(&buf, s); err != nil {
+			t.Fatalf("%q: unexpected error: %v", typ, err)
+		}
+		for _, banned := range []string{"spriteno", "actionno", "[Begin Action"} {
+			if strings.Contains(buf.String(), banned) {
+				t.Errorf("%q: expected no %q, got:\n%s", typ, banned, buf.String())
+			}
+		}
+	}
+}
+
+func TestSerialize_VideoElement_WritesVideoType(t *testing.T) {
+	s := Stage{Elements: []BGElement{{Name: "v", Type: BGElementVideo, NoSprite: true}}}
+	var buf strings.Builder
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(buf.String(), "type = video\n") {
+		t.Errorf("expected type = video, got:\n%s", buf.String())
+	}
+}
+
+func TestSerialize_DummyElement_WritesTypeButNoSpriteOrAction(t *testing.T) {
+	s := Stage{Elements: []BGElement{{Name: "d", Type: BGElementDummy, NoSprite: true, DeltaX: 1, DeltaY: 1}}}
+
+	var buf strings.Builder
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	out := buf.String()
+
+	if !strings.Contains(out, "type = dummy\n") {
+		t.Errorf("expected type = dummy, got:\n%s", out)
+	}
+	if strings.Contains(out, "spriteno") || strings.Contains(out, "actionno") {
+		t.Errorf("expected no spriteno/actionno for a dummy element, got:\n%s", out)
+	}
+}
+
+func TestSerialize_AnimeElement_WritesAnimAndKeepsActionNo(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BG fire]\ntype = anime\nactionno = 12\n"))
+	if err != nil {
+		t.Fatalf("test setup: Parse failed: %v", err)
+	}
+
+	var buf strings.Builder
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	out := buf.String()
+
+	if !strings.Contains(out, "type = anim\n") || !strings.Contains(out, "actionno = 12\n") {
+		t.Errorf("expected type = anim and actionno = 12, got:\n%s", out)
 	}
 }
