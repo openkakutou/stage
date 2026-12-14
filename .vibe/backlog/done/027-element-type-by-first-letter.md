@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 ---
 # Element type read by its first letter
 
