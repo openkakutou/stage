@@ -21,11 +21,10 @@ import (
 // "[Info]" when empty; BGdef.SpriteFile is likewise omitted from "[BGDef]"
 // when empty; every other field is numeric, so it is always written, since a
 // zero value there (e.g. ZOffset 0, an element's Delta 0,0) is meaningful
-// data rather than an "unset" sentinel. A BGElement's Sprite is written
-// for BGElementNormal/BGElementParallax (see writesSprite); its ActionNumber, and the
-// action block it names, for BGElementAnim and for a normal or parallax
-// element whose ActionNumber is set (see writesAction). A dummy or video
-// element writes neither, and an untyped one only its header.
+// data rather than an "unset" sentinel. A BGElement's spriteno and
+// actionno (and the action block) are written as Ikemen GO reads them back:
+// see writesSprite and writesAction. A dummy or video element writes
+// neither, and an untyped one only its header.
 //
 // "[Model]", "[Scaling]", the "[Camera]" section's Near/Far/FOV/YShift
 // keys, and the "[PlayerInfo]" section's z-axis keys (topbound/botbound/
@@ -450,33 +449,49 @@ func writeBGElementSection(w io.Writer, el BGElement) error {
 	return nil
 }
 
-// writesAction reports whether el's actionno line is written: always for
-// an anim element, and for a normal or parallax element whose ActionNumber
-// is set, since Ikemen GO plays the action of a parallax element, or of a
-// normal one without spriteno (src/stage.go:312-316 @ 54d4148a). Action 0
-// on a non-anim element cannot be told from an absent key and is not
-// written. A dummy, video or untyped element never writes one, as Ikemen GO
-// does not read it (src/stage.go:310, 215-217 @ 54d4148a).
+// hasSprite reports whether a sprite was read for el or chosen since: an
+// element built in code (NoSprite false) or given a non-zero Sprite has one,
+// while one read without spriteno keeps none until an editor clears NoSprite.
+func hasSprite(el BGElement) bool {
+	return !el.NoSprite || el.Sprite != (SpriteRef{})
+}
+
+// writesAction reports whether el's actionno line is written: for an anim
+// element read with actionno or built in code (an anim read with only a
+// spriteno has no action, src/stage.go:310-338 @ 54d4148a), and for a normal
+// or parallax element whose ActionNumber is set, since Ikemen GO plays the
+// action of a parallax element, or of a normal one without spriteno
+// (src/stage.go:312-316 @ 54d4148a). Action 0 on a non-anim element cannot be
+// told from an absent key and is not written. A dummy, video or untyped
+// element never writes one, as Ikemen GO does not read it
+// (src/stage.go:310, 215-217 @ 54d4148a).
 func writesAction(el BGElement) bool {
 	if !el.Type.readsSpriteAndAction() {
 		return false
 	}
-	return el.Type == BGElementAnim || el.ActionNumber != 0
+	if el.Type == BGElementAnim {
+		return !el.NoAction || el.ActionNumber != 0
+	}
+	return el.ActionNumber != 0
 }
 
 // writesSprite reports whether el's spriteno line is written: for a normal
-// or parallax element, except a normal one that plays an action, whose section had no
-// spriteno and which no sprite was given since. Ikemen GO plays the action
-// of a normal element only when spriteno is absent (src/stage.go:312-323 @
-// 54d4148a), so writing "spriteno = 0,0" there would replace the animation
-// with a still sprite. An anim, dummy, video or untyped element never writes
-// one.
+// or parallax element that has a sprite (see hasSprite), so one read with
+// neither spriteno nor actionno stays empty and draws nothing, and a normal
+// one that plays an action, whose section had no spriteno, gets none: Ikemen
+// GO plays the action of a normal element only when spriteno is absent
+// (src/stage.go:312-323 @ 54d4148a). An anim element writes its spriteno only
+// when it writes no actionno, as Ikemen GO reads spriteno only without an
+// action (src/stage.go:310-338 @ 54d4148a). A dummy, video or untyped element
+// never writes one.
 func writesSprite(el BGElement) bool {
-	if !el.Type.readsSpriteAndAction() || el.Type == BGElementAnim {
+	if !el.Type.readsSpriteAndAction() {
 		return false
 	}
-	actionOnly := el.Type == BGElementNormal && el.ActionNumber != 0 && el.NoSprite && el.Sprite == (SpriteRef{})
-	return !actionOnly
+	if el.Type == BGElementAnim {
+		return !writesAction(el) && hasSprite(el)
+	}
+	return hasSprite(el)
 }
 
 // writeBGAnimationBlocks writes one "[Begin Action N]" block per distinct

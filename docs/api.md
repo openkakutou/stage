@@ -125,12 +125,20 @@ reads back into an equivalent `Stage`.
   `PlayerStartZ` keys are written only when `BGdef.ModelFile` is non-empty
   — a 2D (non-model) `Stage` serializes exactly as it did before this 3D
   extension existed.
-- A `BGElement`'s `Sprite` is written only for `BGElementNormal`/
-  `BGElementParallax` (not for a normal element that plays an action and had
-  no `spriteno`); its `ActionNumber`, and the action block it names, for
-  `BGElementAnim` and for a normal or parallax element whose action number
-  is set. A dummy or video element writes neither, and an untyped element is
-  written as its `[BG <name>]` header alone.
+- A `BGElement`'s `spriteno` and `actionno` are written as Ikemen GO reads
+  them back:
+  - `spriteno` for a normal or parallax element that has a sprite (read from
+    the file, built in code with `NoSprite` false, or given a non-zero
+    `Sprite`), and for an anim element that writes no `actionno`;
+  - `actionno`, and the action block it names, for an anim element read
+    with `actionno` or built in code (`NoAction` false) or given a non-zero
+    action, and for a normal or parallax element whose action number is set.
+  An element read with neither key is written with neither, so it still
+  draws nothing. A dummy or video element writes neither, and an untyped
+  element is written as its `[BG <name>]` header alone.
+- An editor that chooses a sprite for an element read without `spriteno`
+  clears `NoSprite` (sprite 0,0 included) or sets a non-zero `Sprite`;
+  choosing an action clears `NoAction`.
 - Serializing a zero-value `Stage` produces valid, re-parseable output
   (no elements, every numeric field written as `0`) rather than a
   malformed or panic-inducing file.

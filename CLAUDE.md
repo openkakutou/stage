@@ -152,7 +152,7 @@ Agents active for `/vibe:review` on this project:
 |---|---|---|
 | `vibe:review-tests` | ✅ | always active |
 | `vibe:review-naming` | ✅ | always active |
-| `vibe:review-complexity` | ✅ | always active |
+| `vibe:review-complexity` | ❌ | inactive: no such agent anymore; complexity hotspots are covered by `vibe:review-simplicity` |
 | `vibe:review-correctness` | ✅ | always active |
 | `vibe:review-comments` | ✅ | always active |
 | `vibe:review-signatures` | ✅ | always active |

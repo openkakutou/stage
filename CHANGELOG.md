@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Saving an edited stage keeps background elements that have no sprite or no action as Ikemen GO reads them: an element with neither stays empty instead of gaining sprite 0,0, and an animated element given only a sprite keeps that sprite instead of gaining action 0, which made Ikemen GO refuse the stage when no action 0 exists. A sprite an editor chooses for such an element, 0,0 included, is written.
+
 ## [0.21.1] - 2026-12-14
 
 ### Fixed

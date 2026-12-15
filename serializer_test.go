@@ -22,18 +22,20 @@ func TestSerialize_FullStage_RoundTripsThroughParseWithEquivalentStructure(t *te
 		},
 		Elements: []BGElement{
 			{
-				Name:    "sky",
-				Type:    BGElementNormal,
-				Sprite:  SpriteRef{Group: 0, Image: 0},
-				LayerNo: 0,
-				StartX:  0, StartY: 0,
+				Name:     "sky",
+				Type:     BGElementNormal,
+				NoAction: true,
+				Sprite:   SpriteRef{Group: 0, Image: 0},
+				LayerNo:  0,
+				StartX:   0, StartY: 0,
 			},
 			{
-				Name:    "cloud",
-				Type:    BGElementParallax,
-				Sprite:  SpriteRef{Group: 1, Image: 0},
-				LayerNo: 0,
-				StartX:  10, StartY: 20,
+				Name:     "cloud",
+				Type:     BGElementParallax,
+				NoAction: true,
+				Sprite:   SpriteRef{Group: 1, Image: 0},
+				LayerNo:  0,
+				StartX:   10, StartY: 20,
 				DeltaX: 0.5, DeltaY: 0.8,
 				TileX: 1, TileY: 0,
 				TileSpacingX: 50, TileSpacingY: 0,
@@ -516,7 +518,7 @@ func TestSerialize_UntypedElement_WritesNoTypeLineAndRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatalf("re-parse failed: %v", err)
 	}
-	want := BGElement{Name: "ghost", NoSprite: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
+	want := BGElement{Name: "ghost", NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
 	if len(s.Elements) != 1 || s.Elements[0] != want {
 		t.Errorf("expected the parsed element at defaults with ID 0 despite id = 3, got %+v", s.Elements)
 	}
@@ -601,5 +603,20 @@ func TestSerialize_AnimeElement_WritesAnimAndKeepsActionNo(t *testing.T) {
 
 	if !strings.Contains(out, "type = anim\n") || !strings.Contains(out, "actionno = 12\n") {
 		t.Errorf("expected type = anim and actionno = 12, got:\n%s", out)
+	}
+}
+
+func TestSerialize_ConstructedZeroValueElements_KeepSpritenoAndActionno(t *testing.T) {
+	var buf strings.Builder
+	s := Stage{Elements: []BGElement{{Name: "n", Type: BGElementNormal}, {Name: "a", Type: BGElementAnim}}}
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "spriteno = 0,0\n") || !strings.Contains(out, "actionno = 0\n") {
+		t.Errorf("expected spriteno = 0,0 (normal) and actionno = 0 (anim), got:\n%s", out)
+	}
+	if strings.Count(out, "spriteno") != 1 || strings.Count(out, "actionno") != 1 {
+		t.Errorf("expected exactly one spriteno and one actionno, got:\n%s", out)
 	}
 }

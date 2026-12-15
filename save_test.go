@@ -288,3 +288,150 @@ func TestSerializeDef_RepeatedBGKeysEdited_ParsesBackWithEditedValue(t *testing.
 		t.Errorf("expected LayerNo 4 after save, got %d\n%s", got, out)
 	}
 }
+
+// bgSaveBase has a changeable BGdef so SerializeDef takes the fresh-write path.
+const bgSaveBase = `[BGDef]
+spr = stage0.sff
+
+[StageInfo]
+localcoord = 320,240
+
+`
+
+func saveEditedBG(t *testing.T, bgSections string, edit func(*Stage)) (string, Stage) {
+	t.Helper()
+	original := []byte(bgSaveBase + bgSections)
+	s, err := Parse(strings.NewReader(string(original)))
+	if err != nil {
+		t.Fatalf("test setup: Parse failed: %v", err)
+	}
+	edit(&s)
+	out, err := SerializeDef(original, s)
+	if err != nil {
+		t.Fatalf("SerializeDef returned an error: %v", err)
+	}
+	got, err := Parse(strings.NewReader(string(out)))
+	if err != nil {
+		t.Fatalf("re-Parse failed: %v\n%s", err, out)
+	}
+	return string(out), got
+}
+
+func bgSection(t *testing.T, out, name string) string {
+	t.Helper()
+	start := strings.Index(out, "[BG "+name+"]")
+	if start < 0 {
+		t.Fatalf("section %s not found in:\n%s", name, out)
+	}
+	rest := out[start+1:]
+	end := strings.Index(rest, "\n[")
+	if end < 0 {
+		return rest
+	}
+	return rest[:end]
+}
+
+func TestSerializeDef_ElementWithNeitherSpriteNorAction_WritesNeither(t *testing.T) {
+	out, got := saveEditedBG(t, "[BG n]\ntype = normal\n\n[BG p]\ntype = parallax\n\n[BG a]\ntype = anim\n", func(s *Stage) { s.BGdef.LocalCoordWidth = 640 })
+	for _, name := range []string{"n", "p", "a"} {
+		sec := strings.ToLower(bgSection(t, out, name))
+		if strings.Contains(sec, "spriteno") || strings.Contains(sec, "actionno") {
+			t.Errorf("section %s must write neither spriteno nor actionno, got:\n%s", name, sec)
+		}
+	}
+	for _, el := range got.Elements {
+		if !el.NoSprite || !el.NoAction {
+			t.Errorf("element %s: expected NoSprite and NoAction after re-Parse, got %+v", el.Name, el)
+		}
+	}
+}
+
+func TestSerializeDef_AnimWithSpritenoOnly_WritesSpritenoNotActionno(t *testing.T) {
+	out, got := saveEditedBG(t, "[BG a]\ntype = anim\nspriteno = 5,2\n", func(s *Stage) { s.BGdef.LocalCoordWidth = 640 })
+	sec := bgSection(t, out, "a")
+	if !strings.Contains(sec, "spriteno = 5,2\n") {
+		t.Errorf("expected spriteno = 5,2, got:\n%s", sec)
+	}
+	if strings.Contains(strings.ToLower(sec), "actionno") {
+		t.Errorf("expected no actionno, got:\n%s", sec)
+	}
+	if got.Elements[0].Sprite != (SpriteRef{Group: 5, Image: 2}) {
+		t.Errorf("expected sprite 5,2 after re-Parse, got %+v", got.Elements[0])
+	}
+}
+
+func TestSerializeDef_AnimWithExplicitActionZero_KeepsActionno(t *testing.T) {
+	out, _ := saveEditedBG(t, "[BG a]\ntype = anim\nactionno = 0\n", func(s *Stage) { s.BGdef.LocalCoordWidth = 640 })
+	sec := bgSection(t, out, "a")
+	if !strings.Contains(sec, "actionno = 0\n") {
+		t.Errorf("expected actionno = 0, got:\n%s", sec)
+	}
+	if strings.Contains(strings.ToLower(sec), "spriteno") {
+		t.Errorf("expected no spriteno, got:\n%s", sec)
+	}
+}
+
+func TestSerializeDef_ChoosingSpriteOnElementReadWithout_WritesSpriteno(t *testing.T) {
+	t.Run("NoSprite cleared with sprite 0,0", func(t *testing.T) {
+		out, _ := saveEditedBG(t, "[BG n]\ntype = normal\n", func(s *Stage) { s.Elements[0].NoSprite = false })
+		if sec := bgSection(t, out, "n"); !strings.Contains(sec, "spriteno = 0,0\n") {
+			t.Errorf("expected spriteno = 0,0, got:\n%s", sec)
+		}
+	})
+	t.Run("non-zero sprite with NoSprite still true", func(t *testing.T) {
+		out, _ := saveEditedBG(t, "[BG n]\ntype = normal\n", func(s *Stage) { s.Elements[0].Sprite = SpriteRef{Group: 7, Image: 1} })
+		if sec := bgSection(t, out, "n"); !strings.Contains(sec, "spriteno = 7,1\n") {
+			t.Errorf("expected spriteno = 7,1, got:\n%s", sec)
+		}
+	})
+}
+
+func TestSerializeDef_UnmodifiedSpritelessAndAnimSpriteElements_ByteIdentical(t *testing.T) {
+	original := []byte(bgSaveBase + "[BG n]\ntype = normal\n\n[BG p]\ntype = parallax\n\n[BG a]\ntype = anim\nspriteno = 5,2\n")
+	s, err := Parse(strings.NewReader(string(original)))
+	if err != nil {
+		t.Fatalf("test setup: Parse failed: %v", err)
+	}
+	out, err := SerializeDef(original, s)
+	if err != nil {
+		t.Fatalf("SerializeDef returned an error: %v", err)
+	}
+	if string(out) != string(original) {
+		t.Errorf("expected byte-identical output, got:\n%s", out)
+	}
+}
+
+func TestSerializeDef_AnimReadWithSpriteAndAction_KeepsActionDropsSprite(t *testing.T) {
+	src := "[BG a]\ntype = anim\nspriteno = 5, 2\nactionno = 3\n\n[Begin Action 3]\n0,0, 0,0, 5\n"
+	out, _ := saveEditedBG(t, src, func(s *Stage) { s.BGdef.LocalCoordWidth = 640 })
+	sec := strings.ToLower(bgSection(t, out, "a"))
+	if !strings.Contains(sec, "actionno = 3") {
+		t.Errorf("section must write actionno = 3, got:\n%s", sec)
+	}
+	if strings.Contains(sec, "spriteno") {
+		t.Errorf("section must not write spriteno next to an action, got:\n%s", sec)
+	}
+	if !strings.Contains(out, "[Begin Action 3]") {
+		t.Errorf("action block 3 must be kept, got:\n%s", out)
+	}
+}
+
+func TestSerializeDef_AnimReadWithSpriteThenGivenAction_WritesActionNotSprite(t *testing.T) {
+	cases := map[string]bool{"NoAction cleared": false, "NoAction left true": true}
+	for name, noAction := range cases {
+		t.Run(name, func(t *testing.T) {
+			src := "[BG a]\ntype = anim\nspriteno = 5, 2\n"
+			out, _ := saveEditedBG(t, src, func(s *Stage) {
+				s.Elements[0].ActionNumber = 3
+				s.Elements[0].NoAction = noAction
+			})
+			sec := strings.ToLower(bgSection(t, out, "a"))
+			if !strings.Contains(sec, "actionno = 3") {
+				t.Errorf("section must write actionno = 3, got:\n%s", sec)
+			}
+			if strings.Contains(sec, "spriteno") {
+				t.Errorf("section must not write spriteno next to an action, got:\n%s", sec)
+			}
+		})
+	}
+}

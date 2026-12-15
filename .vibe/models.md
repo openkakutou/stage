@@ -43,8 +43,9 @@ One `[BG element_name]` section. `Type` selects which subset of fields is meanin
 | Name | string | `[BG <name>]` section header |
 | Type | BGElementType | `type` |
 | Sprite | SpriteRef | `spriteno` |
-| NoSprite | bool | true when the section has no `spriteno` (a normal element then plays its action, as in Ikemen GO) |
+| NoSprite | bool | true when the section has no `spriteno` (a normal element then plays its action, as in Ikemen GO); a save writes no `spriteno` for it unless an editor clears it or sets a non-zero Sprite |
 | ActionNumber | int | `actionno` |
+| NoAction | bool | true when the section has no `actionno`; an anim element read with only `spriteno` is saved with that sprite and no action (item 029) |
 | ID | int | `id` (0 when absent; the target of `ctrlID`) |
 | LayerNo | int | `layerno` |
 | StartX, StartY | int | `start` |

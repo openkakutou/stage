@@ -349,7 +349,7 @@ func Parse(r io.Reader) (Stage, error) {
 // newBGElement returns an element at Ikemen GO's newBackGround defaults
 // (src/stage.go:176-181 @ 54d4148a).
 func newBGElement(name string) BGElement {
-	return BGElement{Name: name, NoSprite: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
+	return BGElement{Name: name, NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
 }
 
 // bgKeyLine is a key=value line of a "[BG <name>]" section with its line
@@ -673,6 +673,7 @@ func parseBGElementKey(el *BGElement, key, value string, lineNumber int) error {
 			return fmt.Errorf("stage: line %d: invalid actionno %q: %w", lineNumber, value, err)
 		}
 		el.ActionNumber = n
+		el.NoAction = false
 	case strings.EqualFold(key, "layerno"):
 		n, err := strconv.Atoi(strings.TrimSpace(value))
 		if err != nil {

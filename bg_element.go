@@ -60,16 +60,19 @@ type BGElement struct {
 	// Type selects how this element is drawn and animated (.def BG
 	// element "type").
 	Type BGElementType `json:"type"`
-	// Sprite identifies the static sprite shown for a BGElementNormal or
-	// BGElementParallax element (.def BG element "spriteno"). Left at its
-	// zero value when Type is BGElementAnim, which uses ActionNumber
-	// instead; Parse also leaves it zero, with NoSprite true, for a dummy,
-	// video or untyped element, whose spriteno Ikemen GO does not read.
+	// Sprite identifies the static sprite shown by a normal or parallax
+	// element, and by an anim element read with spriteno and no actionno
+	// (.def BG element "spriteno"). It is zero, with NoSprite true, for a
+	// dummy, video or untyped element, whose spriteno Ikemen GO does not read.
 	Sprite SpriteRef `json:"sprite"`
 	// NoSprite is true when no spriteno was read: the key is absent, or the
 	// type (dummy, video, untyped) does not read it. Ikemen GO plays the
 	// action of a normal element only when spriteno is absent
-	// (src/stage.go:312-323 @ 54d4148a), so a save must not write one.
+	// (src/stage.go:312-323 @ 54d4148a), so a save must not write one, and
+	// an element with neither spriteno nor actionno draws nothing
+	// (src/stage.go:310-338 @ 54d4148a). An editor that chooses a sprite for
+	// an element read without one clears NoSprite (sprite 0,0 included) or
+	// sets a non-zero Sprite; either makes a save write spriteno.
 	NoSprite bool `json:"noSprite"`
 	// ActionNumber is the .air animation action number this element plays
 	// when Type is BGElementAnim (.def BG element "actionno"). Ikemen GO
@@ -77,6 +80,12 @@ type BGElement struct {
 	// spriteno (src/stage.go:312-316 @ 54d4148a). Parse leaves it 0 for a
 	// dummy, video or untyped element, whose actionno Ikemen GO does not read.
 	ActionNumber int `json:"actionNumber"`
+	// NoAction is true when no actionno was read: the key is absent, or the
+	// type (dummy, video, untyped) does not read it. It tells an anim
+	// element given only a spriteno from one given actionno 0
+	// (src/stage.go:310-338 @ 54d4148a). An editor that chooses an action
+	// for an element read without one clears NoAction.
+	NoAction bool `json:"noAction"`
 	// LayerNo selects draw order relative to characters: 0 draws behind
 	// characters, 1 draws in front of them (.def BG element "layerno").
 	LayerNo int `json:"layerNo"`

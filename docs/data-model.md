@@ -57,8 +57,10 @@ different subset of the remaining fields.
 |---|---|---|
 | `Name` | `[BG <name>]` section header | The element's section name |
 | `Type` | `type`, read by its first letter | `BGElementNormal` (static sprite), `BGElementParallax` (depth-scrolling), `BGElementAnim` (`.air`-driven), `BGElementVideo`, `BGElementDummy` (drawn nothing, kept for controllers), or `BGElementUntyped` (no usable type: no other key read) |
-| `Sprite` | `spriteno` | Static sprite reference (`SpriteRef{Group, Image}`) — used by Normal/Parallax, zero for every other type |
+| `Sprite` | `spriteno` | Static sprite reference (`SpriteRef{Group, Image}`) — shown by Normal/Parallax, and by an Anim element read with `spriteno` and no `actionno`; zero for dummy, video and untyped |
+| `NoSprite` | absence of `spriteno` | `true` when no `spriteno` was read (key absent, or a type that does not read it); a save then writes none unless an editor sets a non-zero `Sprite` or clears `NoSprite` |
 | `ActionNumber` | `actionno` | `.air` action number this element plays — Anim, and a parallax element or a normal one without `spriteno`; 0 for dummy, video and untyped |
+| `NoAction` | absence of `actionno` | `true` when no `actionno` was read; tells an Anim element given only a sprite from one given action 0 |
 | `LayerNo` | `layerno` | Draw order relative to characters: `0` behind, `1` in front |
 | `StartX`, `StartY` | `start` | Starting position, in local coordinate units |
 | `DeltaX`, `DeltaY` | `delta` | Scroll ratio per unit of camera movement (fractional — this is how parallax depth is expressed) |

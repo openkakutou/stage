@@ -354,7 +354,7 @@ func TestParse_UntypedElement_StaysAtDefaults(t *testing.T) {
 		"empty":          "[BG x]\ntype =\n" + body,
 		"type last":      "[BG x]\n" + body + "type = \n",
 	}
-	want := BGElement{Name: "x", NoSprite: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
+	want := BGElement{Name: "x", NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
 	for name, src := range sources {
 		s, err := Parse(strings.NewReader(src))
 		if err != nil {
@@ -983,5 +983,34 @@ func TestParse_TypeLineWithoutEquals_IsUntypedAndBlocksLaterType(t *testing.T) {
 	}
 	if el := s.Elements[0]; el.Type != BGElementUntyped || el.LayerNo != 0 {
 		t.Errorf("expected untyped element at defaults, got %+v", el)
+	}
+}
+
+func TestParse_Actionno_SetsNoActionFalseOnlyWhenReadByType(t *testing.T) {
+	src := `[BG a]
+type = anim
+actionno = 0
+
+[BG b]
+type = anim
+spriteno = 1,1
+
+[BG c]
+type = dummy
+actionno = 5
+
+[BG d]
+type = video
+actionno = 5
+`
+	s, err := Parse(strings.NewReader(src))
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	want := map[string]bool{"a": false, "b": true, "c": true, "d": true}
+	for _, el := range s.Elements {
+		if el.NoAction != want[el.Name] {
+			t.Errorf("element %s: NoAction = %v, want %v", el.Name, el.NoAction, want[el.Name])
+		}
 	}
 }
