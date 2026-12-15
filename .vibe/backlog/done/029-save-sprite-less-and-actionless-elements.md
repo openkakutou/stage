@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # A save keeps elements with no sprite or no action as Ikemen GO reads them
