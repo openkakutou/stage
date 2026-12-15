@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.2] - 2026-12-15
+
 ### Fixed
 - Saving an edited stage keeps background elements that have no sprite or no action as Ikemen GO reads them: an element with neither stays empty instead of gaining sprite 0,0, and an animated element given only a sprite keeps that sprite instead of gaining action 0, which made Ikemen GO refuse the stage when no action 0 exists. A sprite an editor chooses for such an element, 0,0 included, is written.
 
@@ -178,7 +180,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.21.1...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.21.2...HEAD
+[0.21.2]: https://github.com/openkakutou/stage/compare/v0.21.1...v0.21.2
 [0.21.1]: https://github.com/openkakutou/stage/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/openkakutou/stage/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/openkakutou/stage/compare/v0.20.0...v0.20.1
