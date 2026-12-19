@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Numbers with trailing text read as Ikemen GO reads them
