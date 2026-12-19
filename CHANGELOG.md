@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.3] - 2026-12-19
+
 ### Fixed
 - Stages load when a number is followed by other text, such as the Japanese full-width spaces some Guilty Gear stages put after `zoffset`: every number is read as Ikemen GO reads it, keeping its leading part, so a value with no digits reads as 0 instead of stopping the stage from loading. Background controllers with an empty value now take effect with 0, as in Ikemen GO, and a saved stage never writes a number in scientific notation.
 
@@ -183,7 +185,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.21.2...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.21.3...HEAD
+[0.21.3]: https://github.com/openkakutou/stage/compare/v0.21.2...v0.21.3
 [0.21.2]: https://github.com/openkakutou/stage/compare/v0.21.1...v0.21.2
 [0.21.1]: https://github.com/openkakutou/stage/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/openkakutou/stage/compare/v0.20.1...v0.21.0
