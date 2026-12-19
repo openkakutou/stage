@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -58,12 +60,17 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 	parsed := 0
 	ctrlTypeCounts := map[string]int{}
 	ctrlDefCount, ctrlCount := 0, 0
+	trailingTextFiles := map[string]int{}
 
 	for _, path := range files {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			parseFailures = append(parseFailures, fmt.Sprintf("%s: reading: %v", path, err))
 			continue
+		}
+
+		for key := range keysWithTrailingText(data) {
+			trailingTextFiles[key]++
 		}
 
 		s, err := Parse(bytes.NewReader(data))
@@ -109,6 +116,8 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 
 	t.Logf("corpus BGCtrl: %d BGCtrlDef groups, %d BGCtrl blocks, per type: %v", ctrlDefCount, ctrlCount, ctrlTypeCounts)
 
+	t.Logf("corpus numbers with trailing text, key -> file count: %s", formatCounts(trailingTextFiles))
+
 	report := func(label string, failures []string) {
 		if len(failures) == 0 {
 			return
@@ -122,4 +131,65 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 	report("file(s) failed to parse with an undocumented error", parseFailures)
 	report("file(s) failed the Document byte-exact round trip", docFailures)
 	report("file(s) failed the SerializeDef byte-exact round trip on an unmodified save", serializeFailures)
+}
+
+// numericKeys are the keys Parse reads as numbers, lower-cased: the keys of
+// parseCameraKey, parseBoundKey, parsePlayerInfoKey, parseScalingKey,
+// parseModelKey, parseBGElementKey, parseBGCtrlDefKey and parseBGCtrlKey, plus
+// the BGCtrl parameters ResolveBGCtrlState reads. Keep them in step.
+var numericKeys = map[string]bool{
+	"zoffset": true, "zoffsetlink": true, "localcoord": true, "xscale": true, "yscale": true,
+	"boundleft": true, "boundright": true, "boundhigh": true, "boundlow": true,
+	"startx": true, "starty": true, "tension": true, "zoomout": true, "zoomin": true,
+	"near": true, "far": true, "fov": true, "yshift": true,
+	"screenleft": true, "screenright": true, "leftbound": true, "rightbound": true,
+	"topbound": true, "botbound": true, "p1startz": true, "p2startz": true,
+	"p3startz": true, "p4startz": true, "p5startz": true, "p6startz": true,
+	"p7startz": true, "p8startz": true, "environmentintensity": true,
+	"depthtoscreen": true, "topz": true, "botz": true, "topscale": true, "botscale": true,
+	"id": true, "spriteno": true, "actionno": true, "layerno": true, "start": true,
+	"delta": true, "tile": true, "tilespacing": true, "scalestart": true, "scaledelta": true,
+	"looptime": true, "time": true, "ctrlid": true, "value": true, "x": true, "y": true,
+}
+
+// leadingNumber matches the number a comma part starts with. A non-empty part
+// without one ("A1") reads as 0, which counts as trailing text too.
+var leadingNumber = regexp.MustCompile(`^[-+]?(\d+\.?\d*|\.\d+)`)
+
+// keysWithTrailingText returns the numeric keys of the .def text in data
+// that carry at least one part with text after its number.
+func keysWithTrailingText(data []byte) map[string]bool {
+	found := map[string]bool{}
+	for _, line := range strings.Split(string(data), "\n") {
+		key, value, ok := parseStageKeyValueLine(stripStageComment(line))
+		if !ok {
+			continue
+		}
+		key = strings.ToLower(key)
+		if !numericKeys[key] {
+			continue
+		}
+		for _, part := range strings.Split(value, ",") {
+			part = strings.TrimSpace(part)
+			number := leadingNumber.FindString(part)
+			if part != "" && strings.TrimSpace(part[len(number):]) != "" {
+				found[key] = true
+			}
+		}
+	}
+	return found
+}
+
+// formatCounts renders counts as "key=n" pairs sorted by key.
+func formatCounts(counts map[string]int) string {
+	keys := make([]string, 0, len(counts))
+	for key := range counts {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	pairs := make([]string, len(keys))
+	for i, key := range keys {
+		pairs[i] = fmt.Sprintf("%s=%d", key, counts[key])
+	}
+	return strings.Join(pairs, " ")
 }

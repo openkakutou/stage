@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Stages load when a number is followed by other text, such as the Japanese full-width spaces some Guilty Gear stages put after `zoffset`: every number is read as Ikemen GO reads it, keeping its leading part, so a value with no digits reads as 0 instead of stopping the stage from loading. Background controllers with an empty value now take effect with 0, as in Ikemen GO, and a saved stage never writes a number in scientific notation.
+
 ## [0.21.2] - 2026-12-15
 
 ### Fixed

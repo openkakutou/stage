@@ -1,6 +1,6 @@
 ---
 date: 2026-09-02
-status: accepted
+status: accepted, partly superseded by 015
 ---
 # Parse tolerates three real-world authoring habits found by the corpus scan
 

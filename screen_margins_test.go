@@ -27,13 +27,6 @@ func TestParse_NoBoundSectionLeavesTheMarginsUnset(t *testing.T) {
 	}
 }
 
-func TestParse_InvalidScreenLeftNamesItsLine(t *testing.T) {
-	_, err := Parse(strings.NewReader("[Bound]\nscreenleft = wide\n"))
-	if err == nil || !strings.Contains(err.Error(), "line 2") {
-		t.Fatalf("err = %v, want one naming line 2", err)
-	}
-}
-
 func TestSerialize_BoundRoundTrips(t *testing.T) {
 	left, right := 20, 25
 	s := Stage{}

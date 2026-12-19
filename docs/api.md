@@ -83,14 +83,17 @@ engines accept both.
 silently producing wrong data when:
 
 - a section header is missing its closing bracket,
-- a key expecting a number (or a `a,b` pair of numbers, e.g. `spriteno`,
-  `start`, `delta`, `tile`, `tilespacing`; or a `a,b,c` triple, e.g.
-  `[Model]`'s `offset`/`scale`) has a value that isn't one,
+- `[Model]`'s `offset`/`scale` is not a `a,b,c` triple of numbers (Ikemen GO
+  reads these two keys strictly),
 - a bracket line looks like an attempted `[Begin Action N]` header (starts
-  with the `begin` keyword) but fails to parse (missing or non-numeric
-  action number), or a frame line inside one has fewer than 5
-  comma-separated fields or a non-numeric group/image/time, or
+  with the `begin` keyword) but fails to parse, or a frame line inside one
+  has fewer than 5 comma-separated fields, or
 - the underlying reader itself fails.
+
+Every other number is read as Ikemen GO reads it and never fails: its
+leading part is kept (`zoffset = 222abc` reads 222), a value with no digits
+reads as 0, and an empty value keeps the field's default. See
+`.vibe/decisions/015-numbers-read-as-ikemen-go-reads-them.md`.
 
 ## `Serialize`
 

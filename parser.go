@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,7 +32,8 @@ var actionHeaderAttemptPattern = regexp.MustCompile(`(?i)^\[\s*begin(\s|\]|$)`)
 // when the section is present but omits them), "[Camera]" (CameraBounds
 // plus BGdef's zoom range and, for a model-based stage, its Near/Far/FOV/
 // YShift), "[PlayerInfo]" (StageBoundaries, plus its z-axis extension and
-// PlayerStartZ for a model-based stage), "[Model]" and "[Scaling]"
+// PlayerStartZ for a model-based stage), "[Bound]" (the screen margins in
+// StageBoundaries), "[Model]" and "[Scaling]"
 // (Ikemen GO's 3D stage extension, see the roadmap's .vibe/decisions/014),
 // one "[BG <name>]" section per background element (matched
 // case-insensitively), and one "[Begin Action N]" section per animated BG
@@ -42,8 +42,8 @@ var actionHeaderAttemptPattern = regexp.MustCompile(`(?i)^\[\s*begin(\s|\]|$)`)
 // item 009), one "[BGCtrlDef <name>]" section per background controller
 // group plus the "[BGCtrl <n>]" blocks following it (Stage.BGCtrlDefs,
 // matched case-insensitively, read-only; a "[BGCtrl]" before any
-// "[BGCtrlDef]" is ignored). Any other section — including "[Bound]",
-// "[Shadow]", "[Reflection]" — carries nothing this model represents, so
+// "[BGCtrlDef]" is ignored). Any other section — including "[Shadow]" and
+// "[Reflection]" — carries nothing this model represents, so
 // its lines are skipped without validation, the same way def.Parse/
 // cns.Parse in the character repo skip unrecognized sections rather than
 // aborting the read. Within a recognized section, an unrecognized key is
@@ -61,9 +61,10 @@ var actionHeaderAttemptPattern = regexp.MustCompile(`(?i)^\[\s*begin(\s|\]|$)`)
 //
 // An empty input returns a zero-value Stage and a nil error. A malformed
 // section header (missing closing bracket) still returns a descriptive
-// error naming the offending line, as does a reader that fails outright,
-// a key requiring a number whose value isn't one, or a key requiring a
-// comma-separated pair whose value isn't a valid pair.
+// error naming the offending line, as does a reader that fails outright, a
+// frame line with fewer than 5 fields, or a "[Model]" offset or scale that
+// isn't a triple of numbers. Every other number is read as Ikemen GO's Atoi
+// and Atof read it (see atoi and atof), so it never fails the parse.
 func Parse(r io.Reader) (Stage, error) {
 	scanner := bufio.NewScanner(r)
 
@@ -89,17 +90,14 @@ func Parse(r io.Reader) (Stage, error) {
 	// [BGCtrl] section, where the first occurrence of a key wins.
 	ctrlKeysSeen := map[string]bool{}
 
-	flushCurrent := func() error {
+	flushCurrent := func() {
 		if current == nil {
-			return nil
+			return
 		}
-		if err := applyBGElementKeys(current, currentKeys); err != nil {
-			return err
-		}
+		applyBGElementKeys(current, currentKeys)
 		elements = append(elements, *current)
 		current = nil
 		currentKeys = nil
-		return nil
 	}
 	// loopStartAtLastFrame is the loop start in effect when the current
 	// action's last frame was read (Ikemen GO's ols, anim.go:383).
@@ -143,9 +141,7 @@ func Parse(r io.Reader) (Stage, error) {
 			if !strings.HasSuffix(line, "]") {
 				return Stage{}, fmt.Errorf("stage: line %d: malformed section header %q", lineNumber, line)
 			}
-			if err := flushCurrent(); err != nil {
-				return Stage{}, err
-			}
+			flushCurrent()
 			flushCurrentAnimation()
 			flushCurrentCtrl()
 
@@ -169,13 +165,9 @@ func Parse(r io.Reader) (Stage, error) {
 				continue
 			}
 			if m := actionHeaderPattern.FindStringSubmatch(line); m != nil {
-				number, err := strconv.Atoi(m[1])
-				if err != nil {
-					return Stage{}, fmt.Errorf("stage: line %d: invalid action number %q: %w", lineNumber, m[1], err)
-				}
 				currentAnimation = &BGAnimation{}
 				loopStartAtLastFrame = 0
-				currentActionNumber = number
+				currentActionNumber = atoi(m[1])
 				currentSection = "beginaction"
 				continue
 			}
@@ -226,7 +218,7 @@ func Parse(r io.Reader) (Stage, error) {
 
 		if currentSection == "bg" {
 			if current != nil {
-				bufferBGElementLine(current, &currentKeys, currentSeen, line, lineNumber)
+				bufferBGElementLine(current, &currentKeys, currentSeen, line)
 			}
 			continue
 		}
@@ -261,78 +253,44 @@ func Parse(r io.Reader) (Stage, error) {
 		case "stageinfo":
 			switch {
 			case strings.EqualFold(key, "localcoord"):
-				w, h, err := parseIntPair(value)
-				if err != nil {
-					return Stage{}, fmt.Errorf("stage: line %d: invalid localcoord %q: %w", lineNumber, value, err)
-				}
-				stage.BGdef.LocalCoordWidth, stage.BGdef.LocalCoordHeight = w, h
+				readIntsForStage(value, &stage.BGdef.LocalCoordWidth, &stage.BGdef.LocalCoordHeight)
 			case strings.EqualFold(key, "zoffset"):
-				n, err := parseIntTolerant(value)
-				if err != nil {
-					return Stage{}, fmt.Errorf("stage: line %d: invalid zoffset %q: %w", lineNumber, value, err)
-				}
-				stage.BGdef.ZOffset = n
+				readInts(value, &stage.BGdef.ZOffset)
 			case strings.EqualFold(key, "zoffsetlink"):
-				n, err := strconv.Atoi(strings.TrimSpace(value))
-				if err != nil {
-					return Stage{}, fmt.Errorf("stage: line %d: invalid zoffsetlink %q: %w", lineNumber, value, err)
-				}
-				stage.BGdef.ZOffsetLink = &n
+				readOptionalInt(value, &stage.BGdef.ZOffsetLink)
 			case strings.EqualFold(key, "xscale"):
-				f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-				if err != nil {
-					return Stage{}, fmt.Errorf("stage: line %d: invalid xscale %q: %w", lineNumber, value, err)
-				}
-				stage.BGdef.XScale = f
+				readFloats(value, &stage.BGdef.XScale)
 			case strings.EqualFold(key, "yscale"):
-				f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-				if err != nil {
-					return Stage{}, fmt.Errorf("stage: line %d: invalid yscale %q: %w", lineNumber, value, err)
-				}
-				stage.BGdef.YScale = f
+				readFloats(value, &stage.BGdef.YScale)
 			}
 		case "camera":
-			if err := parseCameraKey(&stage, key, value, lineNumber); err != nil {
-				return Stage{}, err
-			}
+			parseCameraKey(&stage, key, value)
 		case "playerinfo":
-			if err := parsePlayerInfoKey(&stage, key, value, lineNumber); err != nil {
-				return Stage{}, err
-			}
+			parsePlayerInfoKey(&stage, key, value)
 		case "bound":
-			if err := parseBoundKey(&stage, key, value, lineNumber); err != nil {
-				return Stage{}, err
-			}
+			parseBoundKey(&stage, key, value)
 		case sectionBGCtrlDef:
 			if currentCtrlDef == nil {
 				continue
 			}
-			if err := parseBGCtrlDefKey(currentCtrlDef, ctrlKeysSeen, key, value, lineNumber); err != nil {
-				return Stage{}, err
-			}
+			parseBGCtrlDefKey(currentCtrlDef, ctrlKeysSeen, key, value)
 		case sectionBGCtrl:
 			if currentCtrl == nil {
 				continue
 			}
-			if err := parseBGCtrlKey(currentCtrl, ctrlKeysSeen, key, value, lineNumber); err != nil {
-				return Stage{}, err
-			}
+			parseBGCtrlKey(currentCtrl, ctrlKeysSeen, key, value)
 		case "model":
 			if err := parseModelKey(&stage.Model, key, value, lineNumber); err != nil {
 				return Stage{}, err
 			}
 		case "scaling":
-			if err := parseScalingKey(&stage.Scaling, key, value, lineNumber); err != nil {
-				return Stage{}, err
-			}
+			parseScalingKey(&stage.Scaling, key, value)
 		}
 		// Any other, unrecognized section carries nothing this model
 		// represents; its key=value lines are ignored.
 	}
 
-	if err := flushCurrent(); err != nil {
-		return Stage{}, err
-	}
+	flushCurrent()
 	flushCurrentAnimation()
 	flushCurrentCtrlDef()
 
@@ -352,11 +310,10 @@ func newBGElement(name string) BGElement {
 	return BGElement{Name: name, NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
 }
 
-// bgKeyLine is a key=value line of a "[BG <name>]" section with its line
-// number, buffered until the section ends.
+// bgKeyLine is a key=value line of a "[BG <name>]" section, buffered until
+// the section ends.
 type bgKeyLine struct {
 	key, value string
-	lineNumber int
 }
 
 // splitBGElementLine splits a "[BG …]" section line as Ikemen GO's
@@ -380,7 +337,7 @@ func splitBGElementLine(line string) (name, value string, ok bool) {
 // its value is empty, so a later duplicate is neither read nor validated. The
 // type is set at once, from its raw value, quotes included (src/stage.go:218
 // @ 54d4148a); any other key is buffered in keys until the section ends.
-func bufferBGElementLine(el *BGElement, keys *[]bgKeyLine, seen map[string]bool, line string, lineNumber int) {
+func bufferBGElementLine(el *BGElement, keys *[]bgKeyLine, seen map[string]bool, line string) {
 	name, value, ok := splitBGElementLine(line)
 	if !ok {
 		return
@@ -393,17 +350,17 @@ func bufferBGElementLine(el *BGElement, keys *[]bgKeyLine, seen map[string]bool,
 		el.Type = bgElementTypeFromValue(value)
 		return
 	}
-	*keys = append(*keys, bgKeyLine{name, unquoteStage(value), lineNumber})
+	*keys = append(*keys, bgKeyLine{name, unquoteStage(value)})
 }
 
 // applyBGElementKeys applies the buffered keys Ikemen GO reads for el's type,
 // skipping an empty one (src/common.go:1102-1105, 1150-1153, 1190-1193 @
 // 54d4148a): none for an untyped element (src/stage.go:215-217, 231-232 @
 // 54d4148a), all but spriteno and actionno for a dummy or video one
-// (src/stage.go:310 @ 54d4148a). A key it skips is not validated either.
-func applyBGElementKeys(el *BGElement, keys []bgKeyLine) error {
+// (src/stage.go:310 @ 54d4148a).
+func applyBGElementKeys(el *BGElement, keys []bgKeyLine) {
 	if el.Type == BGElementUntyped {
-		return nil
+		return
 	}
 	for _, k := range keys {
 		if strings.TrimSpace(k.value) == "" {
@@ -413,11 +370,8 @@ func applyBGElementKeys(el *BGElement, keys []bgKeyLine) error {
 		if isSpriteOrAction && !el.Type.readsSpriteAndAction() {
 			continue
 		}
-		if err := parseBGElementKey(el, k.key, k.value, k.lineNumber); err != nil {
-			return err
-		}
+		parseBGElementKey(el, k.key, k.value)
 	}
-	return nil
 }
 
 // bgElementName reports whether raw (a section header's trimmed inner text,
@@ -443,149 +397,70 @@ func bgElementName(raw string) (name string, ok bool) {
 }
 
 // parseCameraKey applies a single "[Camera]" section key=value pair to
-// stage's CameraBounds and BGdef.ZoomOut/ZoomIn fields.
-func parseCameraKey(stage *Stage, key, value string, lineNumber int) error {
+// stage's CameraBounds and BGdef.ZoomOut/ZoomIn fields. Ikemen GO reads each
+// with ReadI32 or ReadF32 (src/stage.go:1374-1403 @ 54d4148a).
+func parseCameraKey(stage *Stage, key, value string) {
 	switch {
 	case strings.EqualFold(key, "boundleft"):
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid boundleft %q: %w", lineNumber, value, err)
-		}
-		stage.CameraBounds.Left = n
+		readInts(value, &stage.CameraBounds.Left)
 	case strings.EqualFold(key, "boundright"):
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid boundright %q: %w", lineNumber, value, err)
-		}
-		stage.CameraBounds.Right = n
+		readInts(value, &stage.CameraBounds.Right)
 	case strings.EqualFold(key, "boundhigh"):
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid boundhigh %q: %w", lineNumber, value, err)
-		}
-		stage.CameraBounds.High = n
+		readInts(value, &stage.CameraBounds.High)
 	case strings.EqualFold(key, "boundlow"):
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid boundlow %q: %w", lineNumber, value, err)
-		}
-		stage.CameraBounds.Low = n
+		readInts(value, &stage.CameraBounds.Low)
 	case strings.EqualFold(key, "startx"):
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid startx %q: %w", lineNumber, value, err)
-		}
-		stage.BGdef.CameraStartX = n
+		readInts(value, &stage.BGdef.CameraStartX)
 	case strings.EqualFold(key, "starty"):
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid starty %q: %w", lineNumber, value, err)
-		}
-		stage.BGdef.CameraStartY = n
+		readInts(value, &stage.BGdef.CameraStartY)
 	case strings.EqualFold(key, "tension"):
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid tension %q: %w", lineNumber, value, err)
-		}
-		stage.BGdef.Tension = n
+		readInts(value, &stage.BGdef.Tension)
 	case strings.EqualFold(key, "zoomout"):
-		f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid zoomout %q: %w", lineNumber, value, err)
-		}
-		stage.BGdef.ZoomOut = f
+		readFloats(value, &stage.BGdef.ZoomOut)
 	case strings.EqualFold(key, "zoomin"):
-		f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid zoomin %q: %w", lineNumber, value, err)
-		}
-		stage.BGdef.ZoomIn = f
+		readFloats(value, &stage.BGdef.ZoomIn)
 	case strings.EqualFold(key, "near"):
-		f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid near %q: %w", lineNumber, value, err)
-		}
-		stage.BGdef.Near = f
+		readFloats(value, &stage.BGdef.Near)
 	case strings.EqualFold(key, "far"):
-		f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid far %q: %w", lineNumber, value, err)
-		}
-		stage.BGdef.Far = f
+		readFloats(value, &stage.BGdef.Far)
 	case strings.EqualFold(key, "fov"):
-		f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid fov %q: %w", lineNumber, value, err)
-		}
-		stage.BGdef.FOV = f
+		readFloats(value, &stage.BGdef.FOV)
 	case strings.EqualFold(key, "yshift"):
-		f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid yshift %q: %w", lineNumber, value, err)
-		}
-		stage.BGdef.YShift = f
+		readFloats(value, &stage.BGdef.YShift)
 	}
-	return nil
 }
 
 // parseBoundKey applies a "[Bound]" section key=value pair: the screen
-// margins (Ikemen GO stage.go:1340-1344).
-func parseBoundKey(stage *Stage, key, value string, lineNumber int) error {
-	var target **int
+// margins (ReadI32, Ikemen GO stage.go:1342-1343 @ 54d4148a).
+func parseBoundKey(stage *Stage, key, value string) {
 	switch {
 	case strings.EqualFold(key, "screenleft"):
-		target = &stage.StageBoundaries.ScreenLeft
+		readOptionalInt(value, &stage.StageBoundaries.ScreenLeft)
 	case strings.EqualFold(key, "screenright"):
-		target = &stage.StageBoundaries.ScreenRight
-	default:
-		return nil
+		readOptionalInt(value, &stage.StageBoundaries.ScreenRight)
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(value))
-	if err != nil {
-		return fmt.Errorf("stage: line %d: invalid %s %q: %w", lineNumber, strings.ToLower(key), value, err)
-	}
-	*target = &n
-	return nil
 }
 
 // parsePlayerInfoKey applies a single "[PlayerInfo]" section key=value pair
-// to stage's StageBoundaries and PlayerStartZ fields.
-func parsePlayerInfoKey(stage *Stage, key, value string, lineNumber int) error {
+// to stage's StageBoundaries and PlayerStartZ fields. Ikemen GO reads the
+// four bounds as floats (ReadF32, src/stage.go:1366-1369 @ 54d4148a) and the
+// start z values as integers (ReadI32, stage.go:1362); the integer bounds
+// here keep the float's whole part.
+func parsePlayerInfoKey(stage *Stage, key, value string) {
 	switch {
 	case strings.EqualFold(key, "leftbound"):
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid leftbound %q: %w", lineNumber, value, err)
-		}
-		stage.StageBoundaries.Left = n
+		readFloatAsInt(value, &stage.StageBoundaries.Left)
 	case strings.EqualFold(key, "rightbound"):
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid rightbound %q: %w", lineNumber, value, err)
-		}
-		stage.StageBoundaries.Right = n
+		readFloatAsInt(value, &stage.StageBoundaries.Right)
 	case strings.EqualFold(key, "topbound"):
-		f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid topbound %q: %w", lineNumber, value, err)
-		}
-		stage.StageBoundaries.TopBound = f
+		readFloats(value, &stage.StageBoundaries.TopBound)
 	case strings.EqualFold(key, "botbound"):
-		f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid botbound %q: %w", lineNumber, value, err)
-		}
-		stage.StageBoundaries.BottomBound = f
+		readFloats(value, &stage.StageBoundaries.BottomBound)
 	default:
 		if field := playerStartZField(&stage.PlayerStartZ, key); field != nil {
-			n, err := strconv.Atoi(strings.TrimSpace(value))
-			if err != nil {
-				return fmt.Errorf("stage: line %d: invalid %s %q: %w", lineNumber, key, value, err)
-			}
-			*field = n
+			readInts(value, field)
 		}
 	}
-	return nil
 }
 
 // playerStartZField returns a pointer to the field of p that key names
@@ -602,6 +477,8 @@ func playerStartZField(p *PlayerStartZ, key string) *int {
 }
 
 // parseModelKey applies a single "[Model]" section key=value pair to m.
+// offset and scale stay strict, as in Ikemen GO (strconv.ParseFloat,
+// src/stage.go:1519, 1533 @ 54d4148a).
 func parseModelKey(m *Model, key, value string, lineNumber int) error {
 	switch {
 	case strings.EqualFold(key, "offset"):
@@ -619,17 +496,14 @@ func parseModelKey(m *Model, key, value string, lineNumber int) error {
 	case strings.EqualFold(key, "environment"):
 		m.Environment = value
 	case strings.EqualFold(key, "environmentintensity"):
-		f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid environmentintensity %q: %w", lineNumber, value, err)
-		}
-		m.EnvironmentIntensity = f
+		readFloats(value, &m.EnvironmentIntensity)
 	}
 	return nil
 }
 
-// parseScalingKey applies a single "[Scaling]" section key=value pair to sc.
-func parseScalingKey(sc *Scaling, key, value string, lineNumber int) error {
+// parseScalingKey applies a single "[Scaling]" section key=value pair to sc
+// (ReadF32, Ikemen GO src/stage.go:1332-1336 @ 54d4148a).
+func parseScalingKey(sc *Scaling, key, value string) {
 	target := map[string]*float64{
 		"depthtoscreen": &sc.DepthToScreen,
 		"topz":          &sc.TopZ,
@@ -639,93 +513,58 @@ func parseScalingKey(sc *Scaling, key, value string, lineNumber int) error {
 	}
 	for k, field := range target {
 		if strings.EqualFold(key, k) {
-			f, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-			if err != nil {
-				return fmt.Errorf("stage: line %d: invalid %s %q: %w", lineNumber, key, value, err)
-			}
-			*field = f
-			return nil
+			readFloats(value, field)
+			return
 		}
 	}
-	return nil
 }
 
 // parseBGElementKey applies a single "[BG <name>]" section key=value pair
-// to the element currently being built.
-func parseBGElementKey(el *BGElement, key, value string, lineNumber int) error {
+// to the element currently being built, with the reader Ikemen GO uses for
+// it (src/stage.go:235-479 @ 54d4148a).
+func parseBGElementKey(el *BGElement, key, value string) {
 	switch {
 	case strings.EqualFold(key, "id"):
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid id %q: %w", lineNumber, value, err)
-		}
-		el.ID = n
+		readInts(value, &el.ID)
 	case strings.EqualFold(key, "spriteno"):
-		g, i, err := parseIntPair(value)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid spriteno %q: %w", lineNumber, value, err)
-		}
-		el.Sprite = SpriteRef{Group: g, Image: i}
+		readIntsForStage(value, &el.Sprite.Group, &el.Sprite.Image)
 		el.NoSprite = false
 	case strings.EqualFold(key, "actionno"):
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid actionno %q: %w", lineNumber, value, err)
-		}
-		el.ActionNumber = n
+		readInts(value, &el.ActionNumber)
 		el.NoAction = false
 	case strings.EqualFold(key, "layerno"):
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid layerno %q: %w", lineNumber, value, err)
-		}
-		el.LayerNo = n
+		readInts(value, &el.LayerNo)
 	case strings.EqualFold(key, "start"):
-		x, y, err := parseIntPair(value)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid start %q: %w", lineNumber, value, err)
-		}
-		el.StartX, el.StartY = x, y
+		x, y := float64(el.StartX), float64(el.StartY)
+		readFloatsForStage(value, &x, &y)
+		el.StartX, el.StartY = int(x), int(y)
 	case strings.EqualFold(key, "delta"):
-		x, y, err := parseFloatPair(value)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid delta %q: %w", lineNumber, value, err)
-		}
-		el.DeltaX, el.DeltaY = x, y
+		readFloatsForStage(value, &el.DeltaX, &el.DeltaY)
 	case strings.EqualFold(key, "tile"):
-		x, y, err := parseIntPairOrSingle(value)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid tile %q: %w", lineNumber, value, err)
+		readIntsForStage(value, &el.TileX, &el.TileY)
+		if !strings.Contains(value, ",") {
+			el.TileY = el.TileX
 		}
-		el.TileX, el.TileY = x, y
 	case strings.EqualFold(key, "tilespacing"):
-		x, y, err := parseIntPairOrSingle(value)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid tilespacing %q: %w", lineNumber, value, err)
+		readInts(value, &el.TileSpacingX, &el.TileSpacingY)
+		if !strings.Contains(value, ",") {
+			el.TileSpacingY = el.TileSpacingX
 		}
-		el.TileSpacingX, el.TileSpacingY = x, y
 	case strings.EqualFold(key, "scalestart"):
-		if err := parseFloatPairPartial(value, &el.ScaleStartX, &el.ScaleStartY); err != nil {
-			return fmt.Errorf("stage: line %d: invalid scalestart %q: %w", lineNumber, value, err)
-		}
+		readFloatsForStage(value, &el.ScaleStartX, &el.ScaleStartY)
 	case strings.EqualFold(key, "scaledelta"):
-		if err := parseFloatPairPartial(value, &el.ScaleDeltaX, &el.ScaleDeltaY); err != nil {
-			return fmt.Errorf("stage: line %d: invalid scaledelta %q: %w", lineNumber, value, err)
-		}
+		readFloatsForStage(value, &el.ScaleDeltaX, &el.ScaleDeltaY)
 	case strings.EqualFold(key, "xscale"):
-		if err := parseFloatPairPartial(value, &el.XScaleTop, &el.XScaleBottom); err != nil {
-			return fmt.Errorf("stage: line %d: invalid xscale %q: %w", lineNumber, value, err)
-		}
+		readFloatsForStage(value, &el.XScaleTop, &el.XScaleBottom)
 	}
-	return nil
 }
 
 // resolveZOffset returns the ground line Ikemen GO uses (stage.go:1749-1761):
 // bgdef.ZOffset plus int(start y * YScale) of the first element whose ID
-// equals bgdef.ZOffsetLink. shortcut: "positionlink" is not modeled, so a
+// equals bgdef.ZOffsetLink, a link of 0 or more only. shortcut: "positionlink" is not modeled, so a
 // linked element's start is not offset by the element it is position-linked to.
 func resolveZOffset(bgdef BGdef, elements []BGElement) int {
-	if bgdef.ZOffsetLink == nil {
+	if bgdef.ZOffsetLink == nil || *bgdef.ZOffsetLink < 0 {
 		return bgdef.ZOffset
 	}
 	for _, el := range elements {
@@ -736,135 +575,27 @@ func resolveZOffset(bgdef BGdef, elements []BGElement) int {
 	return bgdef.ZOffset
 }
 
-// parseFloatPairPartial parses a "a[,b]" value into a and b the way Ikemen
-// GO's readF32ForStage does (common.go:1192): a single value sets only a,
-// leaving b at its current value.
-func parseFloatPairPartial(value string, a, b *float64) error {
-	parts := strings.SplitN(value, ",", 2)
-	x, err := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
-	if err != nil {
-		return err
-	}
-	*a = x
-	if len(parts) == 1 {
-		return nil
-	}
-	y, err := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
-	if err != nil {
-		return err
-	}
-	*b = y
-	return nil
-}
-
-// parseBGAnimFrameLine parses one "[Begin Action N]" frame line: the same
-// underlying ".air"-syntax "group,image,x,y,time[,flip[,blend]]" shape
-// character/air's own frame lines use (this repo cannot depend on
-// character, so this is a small, local reimplementation covering only what
-// BGAnimFrame models). x/y/flip/blend, if present, are validated as part
-// of the minimum-field-count shape but not stored -- see
-// .vibe/decisions/006.
 // startsAsFrameLine is ReadAnimFrame's first check (anim.go:47-49).
 func startsAsFrameLine(line string) bool {
 	c := line[0]
 	return c == '-' || ('0' <= c && c <= '9')
 }
 
+// parseBGAnimFrameLine parses one "[Begin Action N]" frame line: the same
+// underlying ".air"-syntax "group,image,x,y,time[,flip[,blend]]" shape
+// character/air's own frame lines use (this repo cannot depend on
+// character, so this is a small, local reimplementation covering only what
+// BGAnimFrame models). x/y/flip/blend, if present, are not stored -- see
+// .vibe/decisions/006. Group, image and time are read with Atoi, so a blank
+// or trailing-text field never fails (ReadAnimFrame, anim.go:45-70 @
+// 54d4148a); only fewer than 5 fields does.
 func parseBGAnimFrameLine(line string) (BGAnimFrame, error) {
 	fields := strings.Split(line, ",")
 	if len(fields) < 5 {
 		return BGAnimFrame{}, fmt.Errorf("malformed frame line %q: expected at least 5 comma-separated fields", line)
 	}
-	group, err := strconv.Atoi(strings.TrimSpace(fields[0]))
-	if err != nil {
-		return BGAnimFrame{}, fmt.Errorf("malformed frame line %q: invalid group: %w", line, err)
-	}
-	image, err := strconv.Atoi(strings.TrimSpace(fields[1]))
-	if err != nil {
-		return BGAnimFrame{}, fmt.Errorf("malformed frame line %q: invalid image: %w", line, err)
-	}
-	// A blank time field (backlog item 007's corpus scan found a real file,
-	// "XX'GARAGE'XX", with one) defaults to 0 rather than erroring — a
-	// real-world authoring slip, the same "absent numeric value reads as
-	// its zero value" tolerance already applied elsewhere in this parser.
-	timeStr := strings.TrimSpace(fields[4])
-	var timeVal int
-	if timeStr != "" {
-		timeVal, err = strconv.Atoi(timeStr)
-		if err != nil {
-			return BGAnimFrame{}, fmt.Errorf("malformed frame line %q: invalid time: %w", line, err)
-		}
-	}
-	return BGAnimFrame{Sprite: SpriteRef{Group: group, Image: image}, Time: timeVal}, nil
-}
-
-// parseIntPair parses a "a,b" comma-separated pair of integers.
-func parseIntPair(value string) (a, b int, err error) {
-	parts := strings.SplitN(value, ",", 2)
-	if len(parts) != 2 {
-		return 0, 0, fmt.Errorf("expected a \"a,b\" pair")
-	}
-	a, err = strconv.Atoi(strings.TrimSpace(parts[0]))
-	if err != nil {
-		return 0, 0, err
-	}
-	b, err = strconv.Atoi(strings.TrimSpace(parts[1]))
-	if err != nil {
-		return 0, 0, err
-	}
-	return a, b, nil
-}
-
-// parseIntTolerant parses value as an integer, falling back to parsing it
-// as a float and rounding to the nearest integer when the plain-integer
-// parse fails. A real-file shape (backlog item 007's corpus scan, `zoffset
-// = 555.0`): some stage authors write an integer-valued field with a
-// redundant decimal point. Genuinely non-numeric input still errors —
-// this only accepts an otherwise-valid number, never garbage.
-func parseIntTolerant(value string) (int, error) {
-	trimmed := strings.TrimSpace(value)
-	if n, err := strconv.Atoi(trimmed); err == nil {
-		return n, nil
-	}
-	f, err := strconv.ParseFloat(trimmed, 64)
-	if err != nil {
-		return 0, err
-	}
-	return int(math.Round(f)), nil
-}
-
-// parseIntPairOrSingle parses a "a,b" comma-separated pair of integers, the
-// same shape parseIntPair does — except a bare single value (no comma) is
-// also accepted and applied to both a and b. A real-file shape (backlog
-// item 007's corpus scan, `tile = 1` on a BG element): some stage authors
-// write a single value for a symmetric property instead of the documented
-// pair, matching the "a,b" pair's own convention when both axes are equal.
-func parseIntPairOrSingle(value string) (a, b int, err error) {
-	if !strings.Contains(value, ",") {
-		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil {
-			return 0, 0, err
-		}
-		return n, n, nil
-	}
-	return parseIntPair(value)
-}
-
-// parseFloatPair parses a "a,b" comma-separated pair of floats.
-func parseFloatPair(value string) (a, b float64, err error) {
-	parts := strings.SplitN(value, ",", 2)
-	if len(parts) != 2 {
-		return 0, 0, fmt.Errorf("expected a \"a,b\" pair")
-	}
-	a, err = strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
-	if err != nil {
-		return 0, 0, err
-	}
-	b, err = strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
-	if err != nil {
-		return 0, 0, err
-	}
-	return a, b, nil
+	sprite := SpriteRef{Group: atoi(fields[0]), Image: atoi(fields[1])}
+	return BGAnimFrame{Sprite: sprite, Time: atoi(fields[4])}, nil
 }
 
 // parseFloatTriple parses a "a,b,c" comma-separated triple of floats, used

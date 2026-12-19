@@ -49,8 +49,8 @@ separate fixes):
 
 | Shape | Files | Fix |
 |---|---|---|
-| A BG element's `tile`/`tilespacing` key given as a single bare value instead of the documented `"a,b"` pair | `Otherworldly Forest` (both keys, on two different elements) | Applied to both axes — `parseIntPairOrSingle` |
-| `zoffset` written with a redundant decimal point (`555.0`) despite being an integer field | `The_Great_Cave_Offensive` | Falls back to parsing as a float and rounding — `parseIntTolerant` |
+| A BG element's `tile`/`tilespacing` key given as a single bare value instead of the documented `"a,b"` pair | `Otherworldly Forest` (both keys, on two different elements) | Applied to both axes |
+| `zoffset` written with a redundant decimal point (`555.0`) despite being an integer field | `The_Great_Cave_Offensive` | Read as Ikemen GO's `Atoi` reads it (555) — decision 015 |
 | A `[Begin Action N]` frame line's `time` field left blank instead of a number | `XX'GARAGE'XX` | Defaults to `0` |
 
 All three are real-world authoring habits (not corrupt files) — every

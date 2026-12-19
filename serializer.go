@@ -3,6 +3,7 @@ package stage
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 )
 
@@ -553,9 +554,9 @@ func writeBGAnimationBlock(w io.Writer, actionNumber int, anim BGAnimation) erro
 }
 
 // formatStageFloat formats f without a trailing ".0" for whole numbers
-// (matching common .def authoring style, e.g. "1" rather than "1.0") while
-// still producing a value strconv.ParseFloat (via parseFloatPair) accepts
-// unchanged.
+// (matching common .def authoring style, e.g. "1" rather than "1.0") and
+// never with an exponent, which atof would read back as a different number
+// when the exponent is negative and the number signed.
 func formatStageFloat(f float64) string {
-	return fmt.Sprintf("%g", f)
+	return strconv.FormatFloat(f, 'f', -1, 64)
 }

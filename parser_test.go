@@ -190,11 +190,12 @@ tilespacing = 10
 	}
 }
 
-// TestParse_ZOffsetAsDecimal_IsRoundedToInt covers a real-file shape found by
+// TestParse_ZOffsetAsDecimal_ReadsWholePart covers a real-file shape found by
 // backlog item 007's corpus scan ("The_Great_Cave_Offensive"): `zoffset`
 // written with a redundant decimal point ("555.0") even though it's an
-// integer field — a real-world authoring habit, not corrupt data.
-func TestParse_ZOffsetAsDecimal_IsRoundedToInt(t *testing.T) {
+// integer field. Ikemen GO's Atoi stops at the '.', so the whole part is read
+// (src/common.go:191-224 @ 54d4148a).
+func TestParse_ZOffsetAsDecimal_ReadsWholePart(t *testing.T) {
 	src := `[StageInfo]
 zoffset = 555.0
 `
@@ -207,25 +208,12 @@ zoffset = 555.0
 	}
 }
 
-// TestParse_ZOffsetAsNonIntegerDecimal_ReturnsError confirms the tolerance
-// above stays narrow: a decimal value that doesn't round to a clean integer
-// intent (or plain garbage) still errors rather than silently truncating.
-func TestParse_ZOffsetAsNonIntegerDecimal_ReturnsError(t *testing.T) {
-	src := `[StageInfo]
-zoffset = not-a-number
-`
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error for a non-numeric zoffset")
-	}
-}
-
 // TestParse_StageInfoXScaleYScale_ParsesNonDefaultValues covers backlog item
 // 012: a real Ikemen GO stage (Dengeki_Subway.def) authors BG sprite art
 // larger than localcoord and relies on "[StageInfo]"'s xscale/yscale to
 // scale it down at draw time. The leading-dot decimal shape (".35", no
-// leading zero) is exactly how that real file writes it, and
-// strconv.ParseFloat already accepts it without any extra tolerance.
+// leading zero) is exactly how that real file writes it, and atof reads it
+// without any extra tolerance.
 func TestParse_StageInfoXScaleYScale_ParsesNonDefaultValues(t *testing.T) {
 	src := `[StageInfo]
 localcoord = 320,240
@@ -273,18 +261,6 @@ name = "No StageInfo Here"
 	}
 	if s.BGdef.XScale != 0 || s.BGdef.YScale != 0 {
 		t.Errorf("expected XScale/YScale to stay at the zero value 0/0 with no [StageInfo] section, got %v/%v", s.BGdef.XScale, s.BGdef.YScale)
-	}
-}
-
-// TestParse_StageInfoXScaleInvalidValue_ReturnsError confirms a genuinely
-// non-numeric xscale still errors rather than silently defaulting.
-func TestParse_StageInfoXScaleInvalidValue_ReturnsError(t *testing.T) {
-	src := `[StageInfo]
-xscale = not-a-number
-`
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error for a non-numeric xscale")
 	}
 }
 
@@ -415,20 +391,6 @@ func TestParse_IgnoredKeysMalformed_ParsesWithoutError(t *testing.T) {
 		if _, err := Parse(strings.NewReader(src)); err != nil {
 			t.Errorf("%s: unexpected error: %v", name, err)
 		}
-	}
-}
-
-func TestParse_ReadKeyMalformedAfterTypeLine_ErrorNamesItsLine(t *testing.T) {
-	_, err := Parse(strings.NewReader("[BG x]\nlayerno = abc\ntype = normal\n"))
-	if err == nil || !strings.Contains(err.Error(), "line 2") {
-		t.Errorf("expected an error naming line 2, got %v", err)
-	}
-}
-
-func TestParse_ReadKeyMalformedBeforeNextHeader_ErrorNamesItsLine(t *testing.T) {
-	_, err := Parse(strings.NewReader("[BG x]\ntype = normal\nlayerno = abc\n[BG y]\ntype = normal\n"))
-	if err == nil || !strings.Contains(err.Error(), "line 3") {
-		t.Errorf("expected an error naming line 3, got %v", err)
 	}
 }
 
@@ -705,58 +667,6 @@ offset = notatriple
 	}
 }
 
-func TestParse_InvalidScalingValue_ReturnsLineNumberedError(t *testing.T) {
-	src := `[Scaling]
-topz = notafloat
-`
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error for a non-numeric topz value")
-	}
-	if !strings.Contains(err.Error(), "line 2") {
-		t.Errorf("expected the error to name line 2, got: %v", err)
-	}
-}
-
-func TestParse_InvalidTopBoundValue_ReturnsLineNumberedError(t *testing.T) {
-	src := `[PlayerInfo]
-topbound = notafloat
-`
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error for a non-numeric topbound value")
-	}
-	if !strings.Contains(err.Error(), "line 2") {
-		t.Errorf("expected the error to name line 2, got: %v", err)
-	}
-}
-
-func TestParse_InvalidPlayerStartZValue_ReturnsLineNumberedError(t *testing.T) {
-	src := `[PlayerInfo]
-p1startz = notanumber
-`
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error for a non-numeric p1startz value")
-	}
-	if !strings.Contains(err.Error(), "line 2") {
-		t.Errorf("expected the error to name line 2, got: %v", err)
-	}
-}
-
-func TestParse_InvalidCameraThreeDKeyValue_ReturnsLineNumberedError(t *testing.T) {
-	src := `[Camera]
-fov = notafloat
-`
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error for a non-numeric fov value")
-	}
-	if !strings.Contains(err.Error(), "line 2") {
-		t.Errorf("expected the error to name line 2, got: %v", err)
-	}
-}
-
 func TestParse_MalformedSectionHeader_ReturnsLineNumberedError(t *testing.T) {
 	src := `[Camera]
 boundleft = -10
@@ -770,49 +680,6 @@ type = normal
 	}
 	if !strings.Contains(err.Error(), "line 3") {
 		t.Errorf("expected the error to name line 3, got: %v", err)
-	}
-}
-
-func TestParse_NonNumericValueForIntegerKey_ReturnsLineNumberedError(t *testing.T) {
-	src := `[Camera]
-boundleft = notanumber
-`
-
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error for a non-numeric value on an integer key")
-	}
-	if !strings.Contains(err.Error(), "line 2") {
-		t.Errorf("expected the error to name line 2, got: %v", err)
-	}
-}
-
-func TestParse_NonNumericValueForFloatKey_ReturnsLineNumberedError(t *testing.T) {
-	src := `[Camera]
-zoomout = notafloat
-`
-
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error for a non-numeric value on a float key")
-	}
-	if !strings.Contains(err.Error(), "line 2") {
-		t.Errorf("expected the error to name line 2, got: %v", err)
-	}
-}
-
-func TestParse_MalformedCommaPairValue_ReturnsLineNumberedError(t *testing.T) {
-	src := `[BG broken]
-spriteno = notapair
-type = normal
-`
-
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error for a spriteno value that isn't a group,image pair")
-	}
-	if !strings.Contains(err.Error(), "line 2") {
-		t.Errorf("expected the error to name line 2, got: %v", err)
 	}
 }
 
@@ -1012,5 +879,165 @@ actionno = 5
 		if el.NoAction != want[el.Name] {
 			t.Errorf("element %s: NoAction = %v, want %v", el.Name, el.NoAction, want[el.Name])
 		}
+	}
+}
+
+// Numbers are read as Ikemen GO's Atoi/Atof read them (src/common.go:191-270
+// @ 54d4148a): the leading part counts and trailing text is ignored. The
+// expected values below are derived by hand from that source.
+
+func mustParseString(t *testing.T, src string) Stage {
+	t.Helper()
+	return mustParseBytes(t, []byte(src))
+}
+
+func TestParse_ZOffsetWithTrailingShiftJISSpaces_ReadsLeadingNumber(t *testing.T) {
+	s := mustParseString(t, "[StageInfo]\nzoffset = 222\x81\x40\x81\x40\n")
+	if s.BGdef.ZOffset != 222 {
+		t.Errorf("ZOffset = %d, want 222", s.BGdef.ZOffset)
+	}
+}
+
+func TestParse_ZOffsetWithDecimalPart_Truncates(t *testing.T) {
+	s := mustParseString(t, "[StageInfo]\nzoffset = 555.7\n")
+	if s.BGdef.ZOffset != 555 {
+		t.Errorf("ZOffset = %d, want 555 (Atoi stops at the '.')", s.BGdef.ZOffset)
+	}
+}
+
+func TestParse_SpriteNoWithEmptyPartAndExtraPart_ReadsFirstTwo(t *testing.T) {
+	s := mustParseString(t, "[BG x]\ntype = normal\nspriteno = 0,8,,A1\n")
+	if got := s.Elements[0].Sprite; got != (SpriteRef{Group: 0, Image: 8}) {
+		t.Errorf("Sprite = %+v, want {0 8}", got)
+	}
+}
+
+func TestParse_SpriteNoWithEmptyFirstPart_KeepsGroup(t *testing.T) {
+	s := mustParseString(t, "[BG x]\ntype = normal\nspriteno = ,8\n")
+	if got := s.Elements[0].Sprite; got != (SpriteRef{Group: 0, Image: 8}) {
+		t.Errorf("Sprite = %+v, want {0 8}", got)
+	}
+}
+
+func TestParse_DeltaWithWhitespaceInsideAPart_StopsTheList(t *testing.T) {
+	s := mustParseString(t, "[BG x]\ntype = parallax\ndelta = 0.5 , 7\n")
+	el := s.Elements[0]
+	if el.DeltaX != 0.5 || el.DeltaY != 1 {
+		t.Errorf("Delta = %v,%v, want 0.5,1 (readF32ForStage stops after \"0.5 \")", el.DeltaX, el.DeltaY)
+	}
+}
+
+func TestParse_NumberWithoutLeadingDigit_ReadsZero(t *testing.T) {
+	s := mustParseString(t, "[Camera]\ntension = abc\n")
+	if s.BGdef.Tension != 0 {
+		t.Errorf("Tension = %d, want 0 (the default 50 is overwritten)", s.BGdef.Tension)
+	}
+}
+
+func TestParse_EmptyNumber_KeepsCurrentValue(t *testing.T) {
+	s := mustParseString(t, "[Camera]\ntension =\n[StageInfo]\nxscale =\n")
+	if s.BGdef.Tension != 50 || s.BGdef.XScale != 1 {
+		t.Errorf("Tension/XScale = %d/%v, want the defaults 50/1", s.BGdef.Tension, s.BGdef.XScale)
+	}
+}
+
+func TestParse_IntegerBeyondInt32_ClampsLikeAtoi(t *testing.T) {
+	s := mustParseString(t, "[Camera]\nboundleft = -99999999999\nboundright = 99999999999\n")
+	if s.CameraBounds.Left != -2147483648 || s.CameraBounds.Right != 2147483647 {
+		t.Errorf("Left/Right = %d/%d, want -2147483648/2147483647", s.CameraBounds.Left, s.CameraBounds.Right)
+	}
+}
+
+func TestParse_FloatWithExponent_ReadsExponent(t *testing.T) {
+	s := mustParseString(t, "[Camera]\nzoomout = 1e2\nzoomin = 25e-1\n")
+	if s.BGdef.ZoomOut != 100 || s.BGdef.ZoomIn != 2.5 {
+		t.Errorf("ZoomOut/ZoomIn = %v/%v, want 100/2.5", s.BGdef.ZoomOut, s.BGdef.ZoomIn)
+	}
+}
+
+func TestParse_LocalCoordWithOnePart_KeepsHeight(t *testing.T) {
+	s := mustParseString(t, "[StageInfo]\nlocalcoord = 640\n")
+	if s.BGdef.LocalCoordWidth != 640 || s.BGdef.LocalCoordHeight != 240 {
+		t.Errorf("localcoord = %d,%d, want 640,240", s.BGdef.LocalCoordWidth, s.BGdef.LocalCoordHeight)
+	}
+}
+
+func TestParse_BGCtrlTimesWithTrailingText_ReadLeadingNumber(t *testing.T) {
+	s := mustParseString(t, "[BGCtrlDef x]\nlooptime = 4abc\n[BGCtrl 1]\ntype = Visible\ntime = 3\x81\x40\n")
+	def := s.BGCtrlDefs[0]
+	if def.LoopTime != 4 || def.Controllers[0].Time != 3 {
+		t.Errorf("LoopTime/Time = %d/%d, want 4/3", def.LoopTime, def.Controllers[0].Time)
+	}
+}
+
+func TestParse_FrameLineWithTrailingText_ReadsLeadingNumbers(t *testing.T) {
+	s := mustParseString(t, "[Begin Action 1]\n5x, 6 7, 0,0, 8y\n")
+	if got := s.Animations[1].Frames[0]; got.Sprite != (SpriteRef{Group: 5, Image: 6}) || got.Time != 8 {
+		t.Errorf("frame = %+v, want sprite {5 6}, time 8", got)
+	}
+}
+
+func TestParse_NumbersWithTrailingTextInEverySection_ReadLeadingNumber(t *testing.T) {
+	src := "[StageInfo]\nzoffsetlink = 7x\nxscale = 0.5x\n" +
+		"[PlayerInfo]\ntopbound = -7x\nleftbound = -300.9y\np1startz = 9x\n" +
+		"[Camera]\nfov = 40x\n" +
+		"[Bound]\nscreenleft = 20x\n" +
+		"[Scaling]\ntopz = 5x\n" +
+		"[BG a]\ntype = normal\nid = 3x\nlayerno = 2x\nstart = 4x,5.9y\nxscale = 2x,3y\n"
+	s := mustParseString(t, src)
+	if s.BGdef.ZOffsetLink == nil || *s.BGdef.ZOffsetLink != 7 {
+		t.Errorf("ZOffsetLink = %v, want 7", s.BGdef.ZOffsetLink)
+	}
+	if s.BGdef.XScale != 0.5 || s.BGdef.FOV != 40 || s.Scaling.TopZ != 5 {
+		t.Errorf("XScale/FOV/TopZ = %v/%v/%v, want 0.5/40/5", s.BGdef.XScale, s.BGdef.FOV, s.Scaling.TopZ)
+	}
+	if s.StageBoundaries.TopBound != -7 || s.StageBoundaries.Left != -300 || s.PlayerStartZ.P1 != 9 {
+		t.Errorf("TopBound/Left/P1 = %v/%d/%d, want -7/-300/9", s.StageBoundaries.TopBound, s.StageBoundaries.Left, s.PlayerStartZ.P1)
+	}
+	if got := s.StageBoundaries.ScreenLeft; got == nil || *got != 20 {
+		t.Errorf("ScreenLeft = %v, want 20", got)
+	}
+	el := s.Elements[0]
+	if el.ID != 3 || el.LayerNo != 2 || el.StartX != 4 || el.StartY != 5 || el.XScaleTop != 2 || el.XScaleBottom != 3 {
+		t.Errorf("element = %+v, want id 3, layerno 2, start 4,5, xscale 2,3", el)
+	}
+}
+
+func TestParse_EmptyScreenLeft_StaysUnset(t *testing.T) {
+	s := mustParseString(t, "[Bound]\nscreenleft =\n")
+	if s.StageBoundaries.ScreenLeft != nil {
+		t.Errorf("ScreenLeft = %d, want unset", *s.StageBoundaries.ScreenLeft)
+	}
+}
+
+func TestParse_ZOffsetLinkAndScreenLeftWithoutAnyPart_StayUnset(t *testing.T) {
+	s := mustParseString(t, "[StageInfo]\nzoffsetlink = ,\n[Bound]\nscreenleft = , \n")
+	if s.BGdef.ZOffsetLink != nil || s.StageBoundaries.ScreenLeft != nil {
+		t.Errorf("ZOffsetLink/ScreenLeft = %v/%v, want both unset (no part to read)", s.BGdef.ZOffsetLink, s.StageBoundaries.ScreenLeft)
+	}
+}
+
+func TestParse_ScreenLeftWithoutDigits_ReadsZero(t *testing.T) {
+	s := mustParseString(t, "[Bound]\nscreenleft = abc\n")
+	if got := s.StageBoundaries.ScreenLeft; got == nil || *got != 0 {
+		t.Errorf("ScreenLeft = %v, want 0", got)
+	}
+}
+
+// leftbound and rightbound are floats in Ikemen GO (ReadF32); the model keeps
+// their whole part.
+func TestParse_PlayerBoundsReadAsFloats_KeepWholePart(t *testing.T) {
+	s := mustParseString(t, "[PlayerInfo]\nleftbound = 1e2x\nrightbound = -12.7\n")
+	if s.StageBoundaries.Left != 100 || s.StageBoundaries.Right != -12 {
+		t.Errorf("Left/Right = %d/%d, want 100/-12", s.StageBoundaries.Left, s.StageBoundaries.Right)
+	}
+}
+
+// Ikemen GO links the ground line only when zoffsetlink >= 0 (stage.go:1758
+// @ 54d4148a), so a negative link does not match an element with that id.
+func TestParse_NegativeZOffsetLink_DoesNotLink(t *testing.T) {
+	s := mustParseString(t, "[StageInfo]\nzoffset = 10\nzoffsetlink = -1\n[BG a]\ntype = normal\nid = -1\nstart = 0,100\n")
+	if s.BGdef.ResolvedZOffset != 10 {
+		t.Errorf("ResolvedZOffset = %d, want 10 (no link)", s.BGdef.ResolvedZOffset)
 	}
 }

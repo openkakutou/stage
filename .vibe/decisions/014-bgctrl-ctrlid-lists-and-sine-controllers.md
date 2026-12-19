@@ -1,6 +1,6 @@
 ---
 date: 2026-12-10
-status: accepted
+status: accepted, partly superseded by 015
 ---
 # BG controller ctrlID is a list; targeting and sinx/siny follow Ikemen GO
 

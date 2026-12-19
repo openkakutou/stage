@@ -77,7 +77,8 @@ ctrlID = 2
 [BGCtrl Bad]
 type = visible
 time = 1
-value = abc
+ctrlID = 0
+value =
 
 [BGCtrl Unknown]
 type = wobble

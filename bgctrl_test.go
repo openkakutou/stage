@@ -110,21 +110,6 @@ func TestParse_BGCtrlBeforeAnyBGCtrlDef_IsIgnored(t *testing.T) {
 	}
 }
 
-func TestParse_BGCtrl_InvalidIntegers_ReturnLineNumberedError(t *testing.T) {
-	cases := map[string]struct{ src, want string }{
-		"time":     {"[BGCtrlDef x]\n[BGCtrl 1]\ntype = Visible\ntime = abc\n", `stage: line 4: invalid time "abc"`},
-		"looptime": {"[BGCtrlDef x]\nlooptime = zz\n", `stage: line 2: invalid looptime "zz"`},
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			_, err := Parse(strings.NewReader(c.src))
-			if err == nil || !strings.HasPrefix(err.Error(), c.want) {
-				t.Errorf("err = %v, want prefix %q", err, c.want)
-			}
-		})
-	}
-}
-
 func TestSerializeDef_UnmodifiedStageWithBGCtrl_ByteExactAfterJSONRoundTrip(t *testing.T) {
 	withCtrl := "[Info]\nname = x\n\n[BGCtrlDef a]\nlooptime = 4\n[BGCtrl 1]\ntype = Visible\ntime = 1\nvisible = 0\n"
 	without := "[Info]\nname = x\n"
@@ -158,19 +143,6 @@ func TestParse_BGCtrl_TimeList_KeptRawInParams_StageStillParses(t *testing.T) {
 	}
 	if len(s.Elements) != 1 {
 		t.Errorf("BG element lost: %+v", s.Elements)
-	}
-}
-
-func TestParse_BGCtrl_StrictIntegers_RejectDecimal(t *testing.T) {
-	for name, src := range map[string]string{
-		"time":     "[BGCtrlDef x]\n[BGCtrl 1]\ntime = 10.5\n",
-		"looptime": "[BGCtrlDef x]\nlooptime = 10.5\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			if _, err := Parse(strings.NewReader(src)); err == nil {
-				t.Error("expected error for 10.5")
-			}
-		})
 	}
 }
 
@@ -474,5 +446,18 @@ func TestParse_BGCtrlFirstTimeIsAList_LaterSingleTimeIgnored(t *testing.T) {
 	want := []BGCtrlParam{{Key: "time", Value: "1, 2, 3"}}
 	if c.Time != 0 || !reflect.DeepEqual(c.Params, want) {
 		t.Errorf("expected Time 0 and the list kept in Params, got %d and %v", c.Time, c.Params)
+	}
+}
+
+// Ikemen GO reads time and looptime with Atoi, which stops at the '.'
+// (src/common.go:191-224 @ 54d4148a).
+func TestParse_BGCtrlDecimalTimes_ReadWholePart(t *testing.T) {
+	s, err := Parse(strings.NewReader("[BGCtrlDef x]\nlooptime = 10.5\n[BGCtrl 1]\ntime = 7.9\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	def := s.BGCtrlDefs[0]
+	if def.LoopTime != 10 || def.Controllers[0].Time != 7 {
+		t.Errorf("LoopTime/Time = %d/%d, want 10/7", def.LoopTime, def.Controllers[0].Time)
 	}
 }

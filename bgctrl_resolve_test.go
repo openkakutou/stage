@@ -46,13 +46,6 @@ func TestSerialize_BGElementID_WrittenOnlyWhenNonzeroAndReparsed(t *testing.T) {
 	}
 }
 
-func TestParse_BGElementID_RejectsNonInteger(t *testing.T) {
-	_, err := Parse(strings.NewReader("[BG x]\ntype = normal\nid = abc\n"))
-	if err == nil || !strings.Contains(err.Error(), "invalid id") {
-		t.Errorf("err = %v, want an 'invalid id' error", err)
-	}
-}
-
 func TestSerializeDef_BGElementID_ByteExactWhenUnchanged(t *testing.T) {
 	data := readTestdataFile(t, "mugen-bgctrl-targeting.def")
 	s := parseTargetingFixture(t)
@@ -129,11 +122,12 @@ func TestResolveBGCtrlState_ZeroIDControllerTargetsAllElements(t *testing.T) {
 func TestResolveBGCtrlState_IDTargetingLeavesOtherElementsUntouched(t *testing.T) {
 	s := parseTargetingFixture(t)
 	got := ResolveBGCtrlState(s, 50)
-	// Blink (id 1) hid only Sky; Switch/Move (id 2) touch only Neon.
-	if got[0].Visible {
-		t.Errorf("Sky should be hidden at tick 50")
+	// Blink (id 1) hid only Sky; Switch/Move (id 2) touch only Neon; Bad
+	// (ctrlID 0, blank value) hides only Plain, which has id 0.
+	if got[0].Visible || got[3].Visible {
+		t.Errorf("Sky and Plain should be hidden at tick 50")
 	}
-	for _, i := range []int{1, 2, 3} {
+	for _, i := range []int{1, 2} {
 		if !got[i].Visible {
 			t.Errorf("layer %d should stay visible at tick 50", i)
 		}
@@ -205,17 +199,18 @@ func TestResolveBGCtrlState_TimeListLoopRepeatsWindow(t *testing.T) {
 	}
 }
 
-func TestResolveBGCtrlState_UnknownTypeAndUnparsableValueAreIgnored(t *testing.T) {
+func TestResolveBGCtrlState_BlankValueAppliesZeroAndUnknownTypeIsIgnored(t *testing.T) {
 	s := parseTargetingFixture(t)
-	// Bad (value=abc) and Unknown (type wobble, value=0) both target all at
-	// t>=1; nothing else touches Plain at tick 4.
+	// Bad (ctrlID 0, so only Plain, blank value) hides Plain as Ikemen GO does
+	// (v[0] stays 0, stage.go:1031-1032, 1860-1877 @ 54d4148a). Unknown (type
+	// wobble, value 0, targets all) is ignored: nothing else touches Plain.
 	got := ResolveBGCtrlState(s, 4)[3]
-	want := BGLayerState{Name: "Plain", Visible: true, Enabled: true, AnimAction: -1}
+	want := BGLayerState{Name: "Plain", Visible: false, Enabled: true, AnimAction: -1}
 	if got != want {
-		t.Errorf("Plain = %+v, want the default %+v", got, want)
+		t.Errorf("Plain = %+v, want %+v", got, want)
 	}
 	if len(s.BGCtrlDefs[1].Controllers) < 6 {
-		t.Fatalf("fixture lost its ignored controllers")
+		t.Fatalf("fixture lost its controllers")
 	}
 }
 
@@ -429,18 +424,39 @@ func TestResolveBGCtrlState_VelocityTimeListEndIsExclusive(t *testing.T) {
 	}
 }
 
-func TestResolveBGCtrlState_UnparsableTimeListLeavesDefaults(t *testing.T) {
-	want := BGLayerState{Name: "e", Visible: true, Enabled: true, AnimAction: -1}
-	for _, list := range []string{"abc", "5,xyz", "5,10,q"} {
-		for _, c := range []BGCtrl{
-			{Type: "visible", Params: params("time", list, "value", "0")},
-			{Type: "posset", Params: params("time", list, "x", "3", "y", "4")},
-			{Type: "velset", Params: params("time", list, "x", "1")},
-		} {
-			if got := ResolveBGCtrlState(ctrlStage(c), 100)[0]; got != want {
-				t.Errorf("%s time=%q: got %+v, want the default", c.Type, list, got)
-			}
+// Ikemen GO reads the time list with readI32ForStage and Atoi (stage.go:971,
+// common.go:1150-1166 @ 54d4148a): a part with trailing text gives its leading
+// number, so "5x, 10" is the window [5,10), and a part with no digit is 0.
+func TestResolveBGCtrlState_TimeListWithTrailingText_ReadsLeadingNumbers(t *testing.T) {
+	c := BGCtrl{Type: "visible", Params: params("time", "5x, 10", "value", "0")}
+	for _, tc := range []struct {
+		tick    int
+		visible bool
+	}{{4, true}, {5, false}, {9, false}, {10, true}} {
+		if got := ResolveBGCtrlState(ctrlStage(c), tc.tick)[0].Visible; got != tc.visible {
+			t.Errorf("tick %d: Visible = %v, want %v", tc.tick, got, tc.visible)
 		}
+	}
+}
+
+func TestResolveBGCtrlState_TimeListPartWithoutDigits_ReadsZero(t *testing.T) {
+	// "5,10,q": loop time 0 means no loop, so the window [5,10) is not repeated.
+	c := BGCtrl{Type: "visible", Params: params("time", "5,10,q", "value", "0")}
+	if got := ResolveBGCtrlState(ctrlStage(c), 105)[0].Visible; !got {
+		t.Errorf("tick 105: Visible = false, want true (no loop)")
+	}
+	// "abc": start 0 and no end, so the controller is in effect from tick 0.
+	c = BGCtrl{Type: "visible", Params: params("time", "abc", "value", "0")}
+	if got := ResolveBGCtrlState(ctrlStage(c), 100)[0].Visible; got {
+		t.Errorf("tick 100: Visible = true, want false (start 0, no end)")
+	}
+}
+
+func TestResolveBGCtrlState_ParamWithTrailingText_ReadsLeadingNumber(t *testing.T) {
+	c := BGCtrl{Type: "posset", Params: params("x", "3.5px", "y", "-4 z")}
+	got := ResolveBGCtrlState(ctrlStage(c), 100)[0]
+	if got.OffsetX != 3.5 || got.OffsetY != -4 {
+		t.Errorf("offset = %v,%v, want 3.5,-4", got.OffsetX, got.OffsetY)
 	}
 }
 
@@ -833,4 +849,48 @@ func TestResolveBGCtrlState_Targeting_NegativeElementIDsMatchNoList(t *testing.T
 func TestResolveBGCtrlState_Sin_FirstValueKeyWins(t *testing.T) {
 	c := BGCtrl{Type: "sinx", Params: params("value", "8,40,10", "value", "3")}
 	wantOffsets(t, sinStage(0, c), 0, 0, 8, 0)
+}
+
+// Ikemen GO reads a visible/enable/anim value as an integer, the first piece of
+// readI32ForStage (stage.go:1032, 1861-1877 @ 54d4148a): "0.5" is 0, "1e2" is 1.
+func TestResolveBGCtrlState_VisibleValueDecimal_ReadsWholePart(t *testing.T) {
+	c := BGCtrl{Type: "visible", Params: params("value", "0.5")}
+	if got := ResolveBGCtrlState(ctrlStage(c), 1)[0].Visible; got {
+		t.Errorf("Visible = true, want false (Atoi(\"0.5\") is 0)")
+	}
+}
+
+func TestResolveBGCtrlState_AnimValueWithExponent_StopsAtTheE(t *testing.T) {
+	c := BGCtrl{Type: "anim", Params: params("value", "1e2")}
+	if got := ResolveBGCtrlState(ctrlStage(c), 1)[0].AnimAction; got != 1 {
+		t.Errorf("AnimAction = %d, want 1 (Atoi(\"1e2\") is 1)", got)
+	}
+}
+
+// Ikemen GO keeps the first occurrence of a key even when it is empty
+// (common.go:1085-1088 @ 54d4148a) and reads nothing from it.
+func TestResolveBGCtrlState_BlankFirstOccurrenceOfAKey_HidesALaterOne(t *testing.T) {
+	c := BGCtrl{Type: "posadd", Params: params("x", "", "x", "5")}
+	if got := ResolveBGCtrlState(ctrlStage(c), 1)[0].OffsetX; got != 0 {
+		t.Errorf("OffsetX = %v, want 0 (the later x = 5 is a repeat)", got)
+	}
+}
+
+// With a blank or missing value, Ikemen GO still runs visible, enable and anim
+// with v[0] = 0 (stage.go:1031-1032, 1860-1877 @ 54d4148a).
+func TestResolveBGCtrlState_BlankOrMissingValue_AppliesZero(t *testing.T) {
+	for _, p := range [][]BGCtrlParam{params("value", ""), params("value", "", "value", "1"), nil} {
+		st := ResolveBGCtrlState(ctrlStage(BGCtrl{Type: "visible", Params: p}), 1)[0]
+		if st.Visible {
+			t.Errorf("visible %v: Visible = true, want false", p)
+		}
+		st = ResolveBGCtrlState(ctrlStage(BGCtrl{Type: "enable", Params: p}), 1)[0]
+		if st.Enabled {
+			t.Errorf("enable %v: Enabled = true, want false", p)
+		}
+		st = ResolveBGCtrlState(ctrlStage(BGCtrl{Type: "anim", Params: p}), 1)[0]
+		if st.AnimAction != 0 {
+			t.Errorf("anim %v: AnimAction = %d, want 0", p, st.AnimAction)
+		}
+	}
 }

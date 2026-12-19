@@ -3,8 +3,6 @@ package stage
 import (
 	"math"
 	"sort"
-	"strconv"
-	"strings"
 )
 
 // BGLayerState is one BG element's controller-driven state at a tick, as
@@ -48,7 +46,8 @@ type BGLayerState struct {
 //     are folded in file order.
 //   - Handled types: visible, enabled (also spelled "enable", as the vendored
 //     fixture does), posset, posadd, velset, veladd, anim, sinx, siny (see
-//     sineWave). Anything else, or an unparsable value, is ignored.
+//     sineWave). A blank or missing value reads as 0, as in Ikemen GO
+//     (stage.go:1031-1032, 1860-1877 @ 54d4148a). Anything else is ignored.
 func ResolveBGCtrlState(s Stage, tick int) []BGLayerState {
 	states := make([]BGLayerState, len(s.Elements))
 	if tick < 0 {
@@ -169,14 +168,11 @@ type timedCtrl struct {
 	start int
 }
 
-// timedCtrls pairs each controller with its window, dropping those whose
-// "time" list is unparsable.
+// timedCtrls pairs each controller with its window.
 func timedCtrls(ctrls []BGCtrl) []timedCtrl {
-	var out []timedCtrl
-	for _, c := range ctrls {
-		if w, ok := bgCtrlWindow(c); ok {
-			out = append(out, timedCtrl{c: c, w: w})
-		}
+	out := make([]timedCtrl, len(ctrls))
+	for i, c := range ctrls {
+		out[i] = timedCtrl{c: c, w: bgCtrlWindow(c)}
 	}
 	return out
 }
@@ -196,32 +192,17 @@ func firedAt(tcs []timedCtrl, t int) []timedCtrl {
 }
 
 // bgCtrlWindow reads c's timing: the raw "time" list from Params when
-// present, else the single Time. ok is false when the list is unparsable.
-func bgCtrlWindow(c BGCtrl) (w ctrlWindow, ok bool) {
-	w = ctrlWindow{start: c.Time, end: -1}
+// present, else the single Time. The list is read as Ikemen GO's
+// readI32ForStage reads it (stage.go:971 @ 54d4148a): start, end, loop.
+func bgCtrlWindow(c BGCtrl) ctrlWindow {
+	w := ctrlWindow{start: c.Time, end: -1}
 	for _, p := range c.Params {
-		if p.Key != "time" {
-			continue
+		if p.Key == "time" {
+			readIntsForStage(p.Value, &w.start, &w.end, &w.loop)
+			return w
 		}
-		parts := strings.Split(p.Value, ",")
-		start, err := strconv.Atoi(strings.TrimSpace(parts[0]))
-		if err != nil {
-			return w, false
-		}
-		w.start = start
-		for j, dst := range []*int{&w.end, &w.loop} {
-			if j+1 >= len(parts) || strings.TrimSpace(parts[j+1]) == "" {
-				continue
-			}
-			n, err := strconv.Atoi(strings.TrimSpace(parts[j+1]))
-			if err != nil {
-				return w, false
-			}
-			*dst = n
-		}
-		return w, true
 	}
-	return w, true
+	return w
 }
 
 // activeAt reports whether the window is in effect at group tick t.
@@ -241,18 +222,32 @@ func (w ctrlWindow) lastStart(t int) int {
 	return w.start
 }
 
-// ctrlParamFloat returns the lenient float value of key in c's Params.
-func ctrlParamFloat(c BGCtrl, key string) (float64, bool) {
+// ctrlParam returns the value of the first entry of c's Params named key,
+// even when it is blank: Ikemen GO keeps the first occurrence of a key and
+// reads nothing from an empty one (common.go:1085-1088 @ 54d4148a).
+func ctrlParam(c BGCtrl, key string) string {
 	for _, p := range c.Params {
 		if p.Key == key {
-			f, err := strconv.ParseFloat(strings.TrimSpace(p.Value), 64)
-			if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-				return 0, false
-			}
-			return f, true
+			return p.Value
 		}
 	}
-	return 0, false
+	return ""
+}
+
+// ctrlParamFloat reads key's value as a float (ReadF32); 0 when it is absent
+// or blank.
+func ctrlParamFloat(c BGCtrl, key string) float64 {
+	var f float64
+	readFloats(ctrlParam(c, key), &f)
+	return f
+}
+
+// ctrlParamInt reads key's value as readI32ForStage reads its first piece
+// (stage.go:1032 @ 54d4148a); 0 when it is absent or blank.
+func ctrlParamInt(c BGCtrl, key string) int {
+	var n int
+	readIntsForStage(ctrlParam(c, key), &n)
+	return n
 }
 
 // applyBGCtrl folds controller c, known to be in effect, into st. Types
@@ -260,24 +255,18 @@ func ctrlParamFloat(c BGCtrl, key string) (float64, bool) {
 func applyBGCtrl(st *BGLayerState, c BGCtrl) {
 	switch c.Type {
 	case "visible":
-		if v, ok := ctrlParamFloat(c, "value"); ok {
-			st.Visible = v != 0
-		}
+		st.Visible = ctrlParamInt(c, "value") != 0
 	case "enabled", "enable":
-		if v, ok := ctrlParamFloat(c, "value"); ok {
-			st.Enabled = v != 0
-		}
+		st.Enabled = ctrlParamInt(c, "value") != 0
 	case "anim":
-		if v, ok := ctrlParamFloat(c, "value"); ok {
-			st.AnimAction = int(v)
-		}
+		st.AnimAction = ctrlParamInt(c, "value")
 	case "posset":
-		x, _ := ctrlParamFloat(c, "x")
-		y, _ := ctrlParamFloat(c, "y")
+		x := ctrlParamFloat(c, "x")
+		y := ctrlParamFloat(c, "y")
 		st.OffsetX, st.OffsetY = x, y
 	case "posadd":
-		x, _ := ctrlParamFloat(c, "x")
-		y, _ := ctrlParamFloat(c, "y")
+		x := ctrlParamFloat(c, "x")
+		y := ctrlParamFloat(c, "y")
 		st.OffsetX += x
 		st.OffsetY += y
 	}
@@ -339,8 +328,8 @@ func velBoundaries(vel []timedCtrl, from, t int) []int {
 // velocityAt folds the velocity controllers in effect at tick u.
 func velocityAt(vel []timedCtrl, u int) (vx, vy float64) {
 	for _, f := range firedAt(vel, u) {
-		x, _ := ctrlParamFloat(f.c, "x")
-		y, _ := ctrlParamFloat(f.c, "y")
+		x := ctrlParamFloat(f.c, "x")
+		y := ctrlParamFloat(f.c, "y")
 		if f.c.Type == "velset" {
 			vx, vy = x, y
 		} else {
@@ -414,26 +403,20 @@ func latestSines(tcs []timedCtrl, t int) [2]sineWave {
 // integer part of the amplitude is 0. The start time is the fractional part
 // of timeoffset/period times the period, shifted into [0, period).
 func sineFromCtrl(c BGCtrl, elapsed int) sineWave {
-	pieces := make([]string, 3)
-	amp := ""
-	for _, p := range c.Params {
-		if p.Key == "value" {
-			copy(pieces, csvPieces(p.Value))
-			// The amplitude is ReadF32: plain comma split, no stop rule
-			// (common.go:1118-1132).
-			amp, _, _ = strings.Cut(p.Value, ",")
-			break // the first occurrence of a repeated key wins (common.go:1085-1088)
-		}
-	}
-	w := sineWave{set: true, elapsed: elapsed, amp: atofLenient(amp)}
-	if atoiLenient(pieces[0]) == 0 {
+	var amp float64
+	var v [3]int
+	value := ctrlParam(c, "value")
+	readFloats(value, &amp)
+	readIntsForStage(value, &v[0], &v[1], &v[2])
+	w := sineWave{set: true, elapsed: elapsed, amp: amp}
+	if v[0] == 0 {
 		return w
 	}
-	w.period = atoiLenient(pieces[1])
+	w.period = v[1]
 	if w.period <= 0 {
 		return w
 	}
-	phase := float32(atoiLenient(pieces[2])) / float32(w.period)
+	phase := float32(v[2]) / float32(w.period)
 	w.start = int((phase - float32(int32(phase))) * float32(w.period))
 	if w.start < 0 {
 		w.start += w.period

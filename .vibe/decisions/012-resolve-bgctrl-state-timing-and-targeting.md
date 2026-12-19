@@ -1,6 +1,6 @@
 ---
 date: 2026-11-07
-status: accepted
+status: accepted, partly superseded by 015
 ---
 # ResolveBGCtrlState folds controllers per group tick with ID targeting
 

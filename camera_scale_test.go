@@ -110,24 +110,6 @@ func TestParse_ScaleStartSingleValue_SetsXOnly(t *testing.T) {
 	}
 }
 
-func TestParse_MalformedCameraAndBGScaleValues_Error(t *testing.T) {
-	cases := map[string]string{
-		"tension":     "[Camera]\ntension = abc\n",
-		"startx":      "[Camera]\nstartx = x\n",
-		"starty":      "[Camera]\nstarty = y\n",
-		"zoffsetlink": "[StageInfo]\nzoffsetlink = z\n",
-		"scalestart":  "[BG a]\nscalestart = a,1\ntype = normal\n",
-		"scaledelta":  "[BG a]\nscaledelta = 1,b\ntype = normal\n",
-		"xscale":      "[BG a]\nxscale = q\ntype = normal\n",
-	}
-	for key, src := range cases {
-		_, err := Parse(strings.NewReader(src))
-		if err == nil || !strings.Contains(err.Error(), "invalid "+key) {
-			t.Errorf("%s: got error %v, want an \"invalid %s\" error", key, err, key)
-		}
-	}
-}
-
 // TestCameraAndBGScale_SurviveJSONAndSerializeRoundTrip covers the WASM JSON
 // shape (cmd/wasm marshals Stage with encoding/json) and Serialize -> Parse.
 func TestCameraAndBGScale_SurviveJSONAndSerializeRoundTrip(t *testing.T) {

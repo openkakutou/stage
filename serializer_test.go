@@ -1,6 +1,7 @@
 package stage
 
 import (
+	"bytes"
 	"errors"
 	"strings"
 	"testing"
@@ -618,5 +619,17 @@ func TestSerialize_ConstructedZeroValueElements_KeepSpritenoAndActionno(t *testi
 	}
 	if strings.Count(out, "spriteno") != 1 || strings.Count(out, "actionno") != 1 {
 		t.Errorf("expected exactly one spriteno and one actionno, got:\n%s", out)
+	}
+}
+
+func TestSerialize_SmallAndLargeFloats_WrittenWithoutExponent(t *testing.T) {
+	s := Stage{Elements: []BGElement{{Name: "a", Type: BGElementParallax, DeltaX: -0.00005, DeltaY: 1e21}}}
+	var buf bytes.Buffer
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatal(err)
+	}
+	want := "delta = -0.00005,1000000000000000000000\n"
+	if !strings.Contains(buf.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, buf.String())
 	}
 }
