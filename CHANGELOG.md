@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.4] - 2026-12-21
+
 ### Fixed
 - Background controllers act on the same frames as in Ikemen GO: a `time` list with no end, or an empty end, acts for one frame at its start; the end frame is included; a controller whose end comes before its start, or whose start is negative, never acts; a controller's own loop replaces its group's. What a controller sets stays in place after its time window ends, for every controller type. The real stages of the local collections display as before.
 
@@ -188,7 +190,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.21.3...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.21.4...HEAD
+[0.21.4]: https://github.com/openkakutou/stage/compare/v0.21.3...v0.21.4
 [0.21.3]: https://github.com/openkakutou/stage/compare/v0.21.2...v0.21.3
 [0.21.2]: https://github.com/openkakutou/stage/compare/v0.21.1...v0.21.2
 [0.21.1]: https://github.com/openkakutou/stage/compare/v0.21.0...v0.21.1
