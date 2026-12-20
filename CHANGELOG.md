@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Background controllers act on the same frames as in Ikemen GO: a `time` list with no end, or an empty end, acts for one frame at its start; the end frame is included; a controller whose end comes before its start, or whose start is negative, never acts; a controller's own loop replaces its group's. What a controller sets stays in place after its time window ends, for every controller type. The real stages of the local collections display as before.
+
 ## [0.21.3] - 2026-12-19
 
 ### Fixed

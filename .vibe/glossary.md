@@ -48,7 +48,7 @@ The rule deciding which BG elements a BG controller acts on: the controller's ow
 **Do not confuse with:** the BG element's name, which is not unique and plays no part in targeting.
 _Sources: `bgctrl_resolve.go`, `bgctrl.go`_
 
-## Group tick
-The time a BG controller group sees at a given global tick: `tick mod LoopTime` when the group's `looptime` is positive, else the tick itself. Every controller timing in that group is read against it.
-**Do not confuse with:** the global playback tick, which keeps counting across loops.
+## Group period
+The group period: the span of `LoopTime` ticks (a positive `looptime` of the BG controller group) after which the group's state is rebuilt, starting at `tick - tick mod LoopTime`; without a `looptime` there is a single period. Controller `time` windows are not read against it but against the raw tick (decision `016`).
+**Do not confuse with:** the global playback tick, which keeps counting across loops, and the time a window is read against (the raw tick).
 _Sources: `bgctrl_resolve.go`_

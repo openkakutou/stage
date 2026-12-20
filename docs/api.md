@@ -326,10 +326,17 @@ controllers put it in at `tick`: `Name`, `Visible` and `Enabled` (default
 true), `OffsetX`/`OffsetY` (default 0), `AnimAction` (-1 = no override).
 Handled controller types: `visible`, `enabled` (also spelled `enable`), `posset`, `posadd`, `velset`,
 `veladd`, `anim`, `sinx`, `siny` (a sine added to `OffsetX`/`OffsetY`); others
-and unparsable values are ignored. A group's tick is
-`tick mod LoopTime` when `LoopTime > 0`; a controller targets the elements
+and unparsable values are ignored. A controller's `time` window is read on
+the raw tick, as Ikemen GO does: `time = start, end, loop` is active when
+`start <= tick` and `(tick - start) mod loop <= end - start`, the end being
+inclusive; a missing or empty end equals the start; the controller's own loop
+replaces the group's `LoopTime`, and the window is anchored at its start; the
+end is clamped to the loop; `start < 0`, `start >= loop` or `end < start` never
+fires. The effect stays after the window, within the group period; the state is
+rebuilt at each group period start (every `LoopTime` ticks when `LoopTime > 0`).
+A controller targets the elements
 whose `ID` is in its effective `ctrlID` list (its own when non-empty, else its
 group's); an empty list or exactly `-1` targets every element, and an explicit
 `0` targets the elements without an `id`.
 Controllers in effect fold in the chronological order they last fired (file
-order breaks ties). Never errors or panics. Full rules: decisions `012` and `014`.
+order breaks ties). Never errors or panics. Full rules: decisions `012`, `014` and `016`.

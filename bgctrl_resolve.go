@@ -29,21 +29,22 @@ type BGLayerState struct {
 
 // ResolveBGCtrlState resolves, for every element of s (same order as
 // s.Elements), the state its BGCtrl controllers put it in at tick. Pure and
-// total: it never errors or panics. Rules (see decisions 012 and 014):
+// total: it never errors or panics. Rules (see decisions 012, 014 and 016):
 //
-//   - Group tick t = tick mod LoopTime when LoopTime > 0, else tick; a
-//     negative tick counts as 0.
+//   - A negative tick counts as 0. Windows are evaluated on the raw tick; a
+//     controller counts only once it has fired within the current group
+//     period (tick mod LoopTime when LoopTime > 0).
 //   - A controller targets an element as decided in ctrlTargets: its own
 //     CtrlIDs when non-empty, else its group's; empty or exactly [-1] means
 //     every element, otherwise the elements whose ID is in the list.
-//   - A single "time" T is in effect once t >= T. A "time" list
-//     "start,end,loop" (kept raw in Params) is in effect while
-//     start <= t' < end, t' = t mod loop when loop > 0; an omitted end means
-//     "no end".
-//   - Controllers in effect are folded in chronological order of when they
-//     last fired (window start, shifted to the current loop period), file
-//     order breaking ties, so the latest one wins for an attribute. Groups
-//     are folded in file order.
+//   - A controller fires on ticks start <= tick <= end (end inclusive, equal
+//     to start when omitted) of its "time" list "start,end,loop" (kept raw
+//     in Params), repeated every loop ticks from start, loop being the
+//     third field else the group's LoopTime (stage.go:1829-1850 @
+//     54d4148a). Its effect stays after the window.
+//   - Controllers that have fired are folded in chronological order of
+//     their last firing tick, file order breaking ties, so the latest one
+//     wins for an attribute. Groups are folded in file order.
 //   - Handled types: visible, enabled (also spelled "enable", as the vendored
 //     fixture does), posset, posadd, velset, veladd, anim, sinx, siny (see
 //     sineWave). A blank or missing value reads as 0, as in Ikemen GO
@@ -124,22 +125,20 @@ type groupEffect struct {
 // resolveGroup folds the controllers of g that target an element into st at
 // the tick and returns the group's remaining effect on the element.
 func resolveGroup(st *BGLayerState, g BGCtrlDef, elemID, tick int) groupEffect {
-	t := tick
-	if g.LoopTime > 0 {
-		t = tick % g.LoopTime
-	}
+	periodStart := groupPeriodStart(g.LoopTime, tick)
 	var targeted []BGCtrl
 	for _, c := range g.Controllers {
 		if ctrlTargets(g, c, elemID) {
 			targeted = append(targeted, c)
 		}
 	}
-	all := timedCtrls(targeted)
-	posStart := 0
-	for _, f := range firedAt(all, t) {
+	all := timedCtrls(targeted, g.LoopTime)
+	posStart := periodStart
+	fired := firedAt(all, tick, periodStart)
+	for _, f := range fired {
 		applyBGCtrl(st, f.c)
 		if f.c.Type == "posset" {
-			posStart = f.start
+			posStart = f.lastFired
 		}
 	}
 	var vel []timedCtrl
@@ -150,76 +149,105 @@ func resolveGroup(st *BGLayerState, g BGCtrlDef, elemID, tick int) groupEffect {
 	}
 	// A posset restarts the position, so only the displacement since the
 	// latest posset counts.
-	dx, dy := velocityDisplacement(vel, posStart, t)
-	return groupEffect{dx: dx, dy: dy, sines: latestSines(all, t)}
+	dx, dy := velocityDisplacement(vel, posStart, tick, periodStart)
+	return groupEffect{dx: dx, dy: dy, sines: latestSines(fired, tick)}
 }
 
-// ctrlWindow is a controller's activity window on the group tick: in effect
-// while start <= t' < end (end < 0 = no end), t' = t mod loop when loop > 0.
+// groupPeriodStart is the first tick of the group's current loop period; a
+// controller only counts as fired when it fired within that period. The
+// period restarts what the group did, as the controllers' effects are
+// re-applied after the loop (decision 012).
+func groupPeriodStart(groupLoop, tick int) int {
+	if groupLoop <= 0 {
+		return 0
+	}
+	return tick - tick%groupLoop
+}
+
+// ctrlWindow is a controller's activity window on the raw tick, as Ikemen GO
+// reads the "time" list "start, end, loop" (stage.go:971, 1701, 1704 @
+// 54d4148a): active on start <= tick and (tick-start) % loop <= end-start
+// (stage.go:1844); without a loop, on start <= tick <= end. loop is the third
+// field, else the group's looptime; 0 means no loop.
 type ctrlWindow struct {
 	start, end, loop int
 }
 
-// timedCtrl is a controller with its parsed window. start is filled by
+// timedCtrl is a controller with its parsed window. lastFired is filled by
 // firedAt: the tick the controller last fired.
 type timedCtrl struct {
-	c     BGCtrl
-	w     ctrlWindow
-	start int
+	c         BGCtrl
+	w         ctrlWindow
+	lastFired int
 }
 
 // timedCtrls pairs each controller with its window.
-func timedCtrls(ctrls []BGCtrl) []timedCtrl {
+func timedCtrls(ctrls []BGCtrl, groupLoop int) []timedCtrl {
 	out := make([]timedCtrl, len(ctrls))
 	for i, c := range ctrls {
-		out[i] = timedCtrl{c: c, w: bgCtrlWindow(c)}
+		out[i] = timedCtrl{c: c, w: bgCtrlWindow(c, groupLoop)}
 	}
 	return out
 }
 
-// firedAt returns the controllers in effect at tick t, each with start set
-// to when it last fired, ordered oldest first (input order breaks ties).
-func firedAt(tcs []timedCtrl, t int) []timedCtrl {
+// firedAt returns the controllers that have fired within the group period
+// starting at periodStart, by the tick, each with lastFired set to when it last
+// fired, ordered oldest first (input order breaks ties). An effect stays
+// after the window ends because Ikemen GO writes state and never undoes it
+// (stage.go:1829-1850 @ 54d4148a).
+func firedAt(tcs []timedCtrl, tick, periodStart int) []timedCtrl {
 	var out []timedCtrl
 	for _, tc := range tcs {
-		if tc.w.activeAt(t) {
-			tc.start = tc.w.lastStart(t)
+		last, ok := tc.w.lastFire(tick)
+		if ok && last >= periodStart {
+			tc.lastFired = last
 			out = append(out, tc)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].start < out[j].start })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].lastFired < out[j].lastFired })
 	return out
 }
 
-// bgCtrlWindow reads c's timing: the raw "time" list from Params when
-// present, else the single Time. The list is read as Ikemen GO's
-// readI32ForStage reads it (stage.go:971 @ 54d4148a): start, end, loop.
-func bgCtrlWindow(c BGCtrl) ctrlWindow {
-	w := ctrlWindow{start: c.Time, end: -1}
-	for _, p := range c.Params {
-		if p.Key == "time" {
-			readIntsForStage(p.Value, &w.start, &w.end, &w.loop)
-			return w
-		}
+// bgCtrlWindow reads c's timing: the start and end default to the single
+// Time (or the leading number of a "time" list) and the loop to groupLoop
+// (stage.go:969-971, 1701, 1704 @ 54d4148a); a non-empty "time" list
+// overrides them field by field, as readI32ForStage leaves a value alone for
+// an empty field (common.go:1159-1161). The end is clamped to the loop
+// (stage.go:1836-1837).
+func bgCtrlWindow(c BGCtrl, groupLoop int) ctrlWindow {
+	w := ctrlWindow{start: c.Time, end: c.Time}
+	if groupLoop > 0 {
+		w.loop = groupLoop
+	}
+	list := ctrlParam(c, "time")
+	readInts(list, &w.start)
+	w.end = w.start
+	readIntsForStage(list, &w.start, &w.end, &w.loop)
+	if w.loop > 0 && w.end > w.loop {
+		w.end = w.loop
 	}
 	return w
 }
 
-// activeAt reports whether the window is in effect at group tick t.
-func (w ctrlWindow) activeAt(t int) bool {
-	if w.loop > 0 {
-		t %= w.loop
+// lastFire is the latest tick, at most tick, where the window is active, or
+// ok false when it never fires by then: a negative start, a start at or after
+// the loop, or an end before the start never fire (stage.go:1832, 1844).
+func (w ctrlWindow) lastFire(tick int) (last int, ok bool) {
+	if w.start < 0 || w.end < w.start || tick < w.start {
+		return 0, false
 	}
-	return t >= w.start && (w.end < 0 || t < w.end)
-}
-
-// lastStart is the tick, at most t, where the window's current activation
-// began (its start shifted to the current loop period).
-func (w ctrlWindow) lastStart(t int) int {
-	if w.loop > 0 {
-		return t - t%w.loop + w.start
+	if w.loop <= 0 {
+		return min(tick, w.end), true
 	}
-	return w.start
+	if w.start >= w.loop {
+		return 0, false
+	}
+	length := w.end - w.start
+	since := tick - w.start
+	if since%w.loop <= length {
+		return tick, true
+	}
+	return tick - since%w.loop + length, true
 }
 
 // ctrlParam returns the value of the first entry of c's Params named key,
@@ -273,17 +301,18 @@ func applyBGCtrl(st *BGLayerState, c BGCtrl) {
 }
 
 // velocityDisplacement integrates the velset/veladd controllers vel of one
-// group over the ticks from..t-1: the sum over u of the velocity at tick u,
-// itself folded from the controllers in effect at u in chronological order
+// group over the ticks from..tick-1: the sum over u of the velocity at tick
+// u, itself folded from the controllers fired by u in chronological order
 // (velset replaces, veladd adds). It is computed in closed form per
-// constant-velocity segment.
-// shortcut: segment count grows with t/loop for a looped velocity time
+// constant-velocity segment. from and tick lie in the group period starting
+// at periodStart.
+// shortcut: segment count grows with tick/loop for a looped velocity time
 // list, upgrade to a period reduction if huge ticks without a group
 // looptime matter.
-func velocityDisplacement(vel []timedCtrl, from, t int) (dx, dy float64) {
-	bounds := velBoundaries(vel, from, t)
+func velocityDisplacement(vel []timedCtrl, from, tick, periodStart int) (dx, dy float64) {
+	bounds := velBoundaries(vel, from, tick)
 	for i := 0; i+1 < len(bounds); i++ {
-		vx, vy := velocityAt(vel, bounds[i])
+		vx, vy := velocityAt(vel, bounds[i], periodStart)
 		n := float64(bounds[i+1] - bounds[i])
 		dx += vx * n
 		dy += vy * n
@@ -292,8 +321,8 @@ func velocityDisplacement(vel []timedCtrl, from, t int) (dx, dy float64) {
 }
 
 // velBoundaries returns the sorted ticks in [from, t] where the velocity can
-// change: from, t, and every window start, end and loop period start
-// strictly between them.
+// change: from, t, and every window start and window end + 1 (the end is
+// inclusive) strictly between them, for each loop period of the window.
 func velBoundaries(vel []timedCtrl, from, t int) []int {
 	if from >= t {
 		return nil
@@ -306,15 +335,21 @@ func velBoundaries(vel []timedCtrl, from, t int) []int {
 	}
 	for _, v := range vel {
 		w := v.w
-		if w.loop <= 0 {
-			add(w.start)
-			add(w.end)
+		if w.start < 0 || w.end < w.start {
 			continue
 		}
-		for k := from - from%w.loop; k < t; k += w.loop {
-			add(k)
-			add(k + w.start)
-			add(k + w.end)
+		if w.loop <= 0 {
+			add(w.start)
+			add(w.end + 1)
+			continue
+		}
+		first := 0
+		if from > w.start {
+			first = (from - w.start) / w.loop
+		}
+		for k := first; w.start+k*w.loop < t; k++ {
+			add(w.start + k*w.loop)
+			add(w.end + k*w.loop + 1)
 		}
 	}
 	bounds := make([]int, 0, len(set))
@@ -325,9 +360,10 @@ func velBoundaries(vel []timedCtrl, from, t int) []int {
 	return bounds
 }
 
-// velocityAt folds the velocity controllers in effect at tick u.
-func velocityAt(vel []timedCtrl, u int) (vx, vy float64) {
-	for _, f := range firedAt(vel, u) {
+// velocityAt folds the velocity controllers fired by tick u within the group
+// period starting at periodStart.
+func velocityAt(vel []timedCtrl, u, periodStart int) (vx, vy float64) {
+	for _, f := range firedAt(vel, u, periodStart) {
 		x := ctrlParamFloat(f.c, "x")
 		y := ctrlParamFloat(f.c, "y")
 		if f.c.Type == "velset" {
@@ -373,26 +409,17 @@ func (w sineWave) offset() float64 {
 }
 
 // latestSines returns, per axis (axisX = sinx, axisY = siny), the wave of the
-// controller that fired last by group tick t, file order breaking ties.
-func latestSines(tcs []timedCtrl, t int) [2]sineWave {
+// controller that fired last: fired is firedAt's result, oldest first, so a
+// later entry replaces an earlier one on the same axis.
+func latestSines(fired []timedCtrl, tick int) [2]sineWave {
 	var waves [2]sineWave
-	var fired [2]int
-	for _, tc := range tcs {
-		var axis int
-		switch tc.c.Type {
+	for _, f := range fired {
+		switch f.c.Type {
 		case "sinx":
-			axis = axisX
+			waves[axisX] = sineFromCtrl(f.c, tick-f.lastFired)
 		case "siny":
-			axis = axisY
-		default:
-			continue
+			waves[axisY] = sineFromCtrl(f.c, tick-f.lastFired)
 		}
-		last, ok := tc.w.lastFire(t)
-		if !ok || (waves[axis].set && last < fired[axis]) {
-			continue
-		}
-		fired[axis] = last
-		waves[axis] = sineFromCtrl(tc.c, t-last)
 	}
 	return waves
 }
@@ -422,27 +449,4 @@ func sineFromCtrl(c BGCtrl, elapsed int) sineWave {
 		w.start += w.period
 	}
 	return w
-}
-
-// lastFire is the latest group tick, at most t and within the current loop
-// period, where the controller is active in the sense of Ikemen GO's
-// bgCtrlAction (stage.go:1829-1856): a window with an end is active on
-// start <= u < end; without an end (a single "time", as Ikemen GO sets
-// end = start) it fires only at start. ok is false when it has not fired yet.
-func (w ctrlWindow) lastFire(t int) (last int, ok bool) {
-	base, local := 0, t
-	if w.loop > 0 {
-		base, local = t-t%w.loop, t%w.loop
-	}
-	if local < w.start {
-		return 0, false
-	}
-	if w.end < 0 {
-		return base + w.start, true
-	}
-	last = min(local, w.end-1)
-	if last < w.start {
-		return 0, false
-	}
-	return base + last, true
 }

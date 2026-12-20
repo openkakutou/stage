@@ -170,29 +170,36 @@ func TestResolveBGCtrlState_PositionVelocityAndGroupIDInheritance(t *testing.T) 
 	}
 }
 
-func TestResolveBGCtrlState_TimeListActiveOnlyInsideWindow(t *testing.T) {
+// Free hides itself on "time = 100,110" in a group of looptime 240. The end is
+// inclusive (stage.go:1844 @ 54d4148a: (tick-start)%loop <= end-start), the
+// effect stays after the window (state is written, never undone,
+// stage.go:1829-1850) until the group period ends at 240, and the window is
+// anchored at its start on the raw tick: it fires again at 340 (stage.go:1844).
+func TestResolveBGCtrlState_TimeListEndIsInclusiveAndEffectStaysInGroupPeriod(t *testing.T) {
 	s := parseTargetingFixture(t)
 	for _, c := range []struct {
 		tick    int
 		visible bool
-	}{{99, true}, {100, false}, {109, false}, {110, true}, {340, false}, {350, true}} {
+	}{{99, true}, {100, false}, {110, false}, {111, false}, {239, false}, {240, true}, {339, true}, {340, false}, {350, false}} {
 		if got := ResolveBGCtrlState(s, c.tick)[2].Visible; got != c.visible {
 			t.Errorf("tick %d: Free.Visible = %v, want %v", c.tick, got, c.visible)
 		}
 	}
 }
 
-func TestResolveBGCtrlState_TimeListLoopRepeatsWindow(t *testing.T) {
-	s := Stage{
-		Elements: []BGElement{{Name: "e"}},
-		BGCtrlDefs: []BGCtrlDef{{Controllers: []BGCtrl{{
-			Type: "visible", Params: []BGCtrlParam{{Key: "time", Value: "2,4,10"}, {Key: "value", Value: "0"}},
-		}}}},
-	}
+// "time = 2,4,10" hides on ticks 2..4 (end inclusive) then every 10 ticks
+// (stage.go:1844 @ 54d4148a: (tick-start)%loop <= end-start); a "visible = 1"
+// at tick 7 shows in between, so the hide controller's last firing tick
+// decides: it is 4 at ticks 5-11, 14 at tick 15 (stage.go:1829-1850).
+func TestResolveBGCtrlState_TimeListLoopRepeatsWindowEndInclusive(t *testing.T) {
+	s := ctrlStage(
+		BGCtrl{Type: "visible", Params: params("time", "2,4,10", "value", "0")},
+		BGCtrl{Type: "visible", Time: 7, Params: params("value", "1")},
+	)
 	for _, c := range []struct {
 		tick    int
 		visible bool
-	}{{1, true}, {2, false}, {3, false}, {4, true}, {12, false}, {14, true}, {23, false}} {
+	}{{1, true}, {2, false}, {4, false}, {6, false}, {7, true}, {11, true}, {12, false}, {14, false}, {15, false}, {17, false}} {
 		if got := ResolveBGCtrlState(s, c.tick)[0].Visible; got != c.visible {
 			t.Errorf("tick %d: Visible = %v, want %v", c.tick, got, c.visible)
 		}
@@ -298,7 +305,9 @@ func TestResolveBGCtrlState_NonPositiveLoopTimeMeansNoLoop(t *testing.T) {
 	}
 }
 
-func TestResolveBGCtrlState_TimeListWithoutEndPersistsFromStart(t *testing.T) {
+// A missing end is the start (stage.go:969-971 @ 54d4148a): the controller
+// fires once at 7 and its effect stays.
+func TestResolveBGCtrlState_TimeListWithoutEndFiresOnceAtStartAndStays(t *testing.T) {
 	s := Stage{
 		Elements:   []BGElement{{Name: "e"}},
 		BGCtrlDefs: []BGCtrlDef{{Controllers: []BGCtrl{{Type: "visible", Params: []BGCtrlParam{{Key: "time", Value: "7"}, {Key: "value", Value: "0"}}}}}},
@@ -368,12 +377,14 @@ func TestResolveBGCtrlState_SameTimeControllersFallBackToFileOrder(t *testing.T)
 	}
 }
 
+// "2,,10" has end = start = 2 and loop 10, so it fires at 2, 12, 22...
+// (stage.go:969-971, 1844 @ 54d4148a).
 func TestResolveBGCtrlState_LoopedWindowCountsAsFiringAtItsCurrentPeriod(t *testing.T) {
 	s := ctrlStage(
 		BGCtrl{Type: "visible", Time: 3, Params: params("value", "0")},
 		BGCtrl{Type: "visible", Params: params("time", "2,,10", "value", "1")},
 	)
-	// Tick 5: starts 3 (single) vs 2 (looped, period 0) -> single wins.
+	// Tick 5: last fires 3 (single) vs 2 (looped) -> single wins.
 	if ResolveBGCtrlState(s, 5)[0].Visible {
 		t.Errorf("tick 5: want hidden (time=3 fired after the looped start at 2)")
 	}
@@ -399,25 +410,64 @@ func TestResolveBGCtrlState_PosSetResetsAccumulatedVelocity(t *testing.T) {
 	}
 }
 
+// velset writes the velocity and keeps it after the window
+// (stage.go:1829-1850 @ 54d4148a), so the velocity 3 set from tick 2 stays: the
+// displacement is 3*(tick-2) whatever the later windows (12..14, 22..24).
 func TestResolveBGCtrlState_VelocityTimeListLoopRepeatsWindow(t *testing.T) {
 	s := ctrlStage(BGCtrl{Type: "velset", Params: params("time", "2,4,10", "x", "3")})
-	// Velocity 3 on ticks u with u mod 10 in [2,4): 2,3,12,13,22,23.
 	for _, c := range []struct {
 		tick int
 		want float64
-	}{{2, 0}, {4, 6}, {12, 6}, {13, 9}, {25, 18}} {
+	}{{2, 0}, {4, 6}, {5, 9}, {12, 30}, {13, 33}, {25, 69}} {
 		if got := ResolveBGCtrlState(s, c.tick)[0].OffsetX; got != c.want {
 			t.Errorf("tick %d: OffsetX = %v, want %v", c.tick, got, c.want)
 		}
 	}
 }
 
-func TestResolveBGCtrlState_VelocityTimeListEndIsExclusive(t *testing.T) {
+// In a group with a looptime, the rebuild period restarts at 20: the velset
+// "time = 2,4,10" (window 2..4 every 10 ticks, stage.go:1844 @ 54d4148a) fires
+// again at 22, so at tick 25 the velocity 3 applied on ticks 22, 23 and 24 only
+// (nothing from period ticks 20 and 21): 9.
+func TestResolveBGCtrlState_VelocityTimeListInSecondGroupPeriod(t *testing.T) {
+	s := Stage{Elements: []BGElement{{Name: "e"}}, BGCtrlDefs: []BGCtrlDef{{
+		LoopTime:    20,
+		Controllers: []BGCtrl{{Type: "velset", Params: params("time", "2,4,10", "x", "3")}},
+	}}}
+	if got := ResolveBGCtrlState(s, 25)[0].OffsetX; got != 9 {
+		t.Errorf("tick 25: OffsetX = %v, want 9", got)
+	}
+}
+
+// "time = 2,15,10": the end is clamped to the loop (stage.go:1836-1837 @
+// 54d4148a), so the hide window is 2..10 every 10 ticks (stage.go:1844): at
+// tick 11 it is not active and the show fired at 11 wins; unclamped, the window
+// would be active on every tick, fire at 11 too, and win the tie as the later
+// controller in file order.
+func TestResolveBGCtrlState_TimeListEndIsClampedToLoop(t *testing.T) {
+	s := ctrlStage(
+		BGCtrl{Type: "visible", Time: 11, Params: params("value", "1")},
+		BGCtrl{Type: "visible", Params: params("time", "2,15,10", "value", "0")},
+	)
+	for _, c := range []struct {
+		tick    int
+		visible bool
+	}{{10, false}, {11, true}, {12, false}} {
+		if got := ResolveBGCtrlState(s, c.tick)[0].Visible; got != c.visible {
+			t.Errorf("tick %d: Visible = %v, want %v", c.tick, got, c.visible)
+		}
+	}
+}
+
+// The velset window 0..5 is inclusive (stage.go:1844 @ 54d4148a): the velocity
+// 2 applies from tick 0, so the offset is 2*tick up to tick 6, and it stays 2
+// after the window (stage.go:1829-1850), whence 200 at tick 100.
+func TestResolveBGCtrlState_VelocityTimeListEndIsInclusiveAndVelocityStays(t *testing.T) {
 	s := ctrlStage(BGCtrl{Type: "velset", Params: params("time", "0,5", "x", "2")})
 	for _, c := range []struct {
 		tick int
 		want float64
-	}{{4, 8}, {5, 10}, {6, 10}, {100, 10}} {
+	}{{4, 8}, {5, 10}, {6, 12}, {100, 200}} {
 		if got := ResolveBGCtrlState(s, c.tick)[0].OffsetX; got != c.want {
 			t.Errorf("tick %d: OffsetX = %v, want %v", c.tick, got, c.want)
 		}
@@ -426,29 +476,34 @@ func TestResolveBGCtrlState_VelocityTimeListEndIsExclusive(t *testing.T) {
 
 // Ikemen GO reads the time list with readI32ForStage and Atoi (stage.go:971,
 // common.go:1150-1166 @ 54d4148a): a part with trailing text gives its leading
-// number, so "5x, 10" is the window [5,10), and a part with no digit is 0.
+// number, so "5x, 6, 10x" is start 5, end 6, loop 10: with a "visible = 1" at
+// tick 8 in between, the hide window fires again at 15 (stage.go:1844).
 func TestResolveBGCtrlState_TimeListWithTrailingText_ReadsLeadingNumbers(t *testing.T) {
-	c := BGCtrl{Type: "visible", Params: params("time", "5x, 10", "value", "0")}
+	hide := BGCtrl{Type: "visible", Params: params("time", "5x, 6, 10x", "value", "0")}
+	show := BGCtrl{Type: "visible", Time: 8, Params: params("value", "1")}
 	for _, tc := range []struct {
 		tick    int
 		visible bool
-	}{{4, true}, {5, false}, {9, false}, {10, true}} {
-		if got := ResolveBGCtrlState(ctrlStage(c), tc.tick)[0].Visible; got != tc.visible {
+	}{{4, true}, {5, false}, {8, true}, {14, true}, {15, false}} {
+		if got := ResolveBGCtrlState(ctrlStage(hide, show), tc.tick)[0].Visible; got != tc.visible {
 			t.Errorf("tick %d: Visible = %v, want %v", tc.tick, got, tc.visible)
 		}
 	}
 }
 
 func TestResolveBGCtrlState_TimeListPartWithoutDigits_ReadsZero(t *testing.T) {
-	// "5,10,q": loop time 0 means no loop, so the window [5,10) is not repeated.
+	// "5,10,q": loop 0 means no loop, so the window 5..10 is not repeated:
+	// a "visible = 1" at tick 50 stays on top at tick 105 (stage.go:1844).
 	c := BGCtrl{Type: "visible", Params: params("time", "5,10,q", "value", "0")}
-	if got := ResolveBGCtrlState(ctrlStage(c), 105)[0].Visible; !got {
+	show := BGCtrl{Type: "visible", Time: 50, Params: params("value", "1")}
+	if got := ResolveBGCtrlState(ctrlStage(c, show), 105)[0].Visible; !got {
 		t.Errorf("tick 105: Visible = false, want true (no loop)")
 	}
-	// "abc": start 0 and no end, so the controller is in effect from tick 0.
+	// "abc": start 0 and end 0, so the controller fires once at tick 0 and
+	// its effect stays.
 	c = BGCtrl{Type: "visible", Params: params("time", "abc", "value", "0")}
 	if got := ResolveBGCtrlState(ctrlStage(c), 100)[0].Visible; got {
-		t.Errorf("tick 100: Visible = true, want false (start 0, no end)")
+		t.Errorf("tick 100: Visible = true, want false (fired at 0, stays)")
 	}
 }
 
@@ -704,12 +759,12 @@ func TestResolveBGCtrlState_SinX_LatestFiredWins(t *testing.T) {
 	wantOffsets(t, s, 0, 30, 3, 0)
 }
 
-// A time list "10,12" is active on ticks 10 and 11, so the sine last
-// restarted at tick 11: at tick 20, e = 9 and 8*sin(2*pi*9/40) = 8*sin(81 deg)
-// = 8*0.9876883405951378.
+// A time list "10,12" is active on ticks 10, 11 and 12 (end inclusive,
+// stage.go:1844 @ 54d4148a), so the sine last restarted at tick 12: at tick
+// 20, e = 8 and 8*sin(2*pi*8/40) = 8*sin(72 deg) = 8*0.9510565162951535.
 func TestResolveBGCtrlState_SinX_TimeWindowRestartsOnEveryActiveTick(t *testing.T) {
 	c := BGCtrl{Type: "sinx", Params: params("time", "10,12", "value", "8,40,0")}
-	wantOffsets(t, sinStage(0, c), 0, 20, 7.901506724761102, 0)
+	wantOffsets(t, sinStage(0, c), 0, 20, 7.608452130361228, 0)
 }
 
 func TestResolveBGCtrlState_SinX_AddsToThePositionOffset(t *testing.T) {
@@ -893,4 +948,78 @@ func TestResolveBGCtrlState_BlankOrMissingValue_AppliesZero(t *testing.T) {
 			t.Errorf("anim %v: AnimAction = %d, want 0", p, st.AnimAction)
 		}
 	}
+}
+
+// "time = 0,-1": the end is before the start, so it never fires
+// (stage.go:1844 @ 54d4148a).
+func TestResolveBGCtrlState_EndBeforeStart_NeverFires(t *testing.T) {
+	s := ctrlStage(BGCtrl{Type: "visible", Params: params("time", "0,-1", "value", "0")})
+	if !ResolveBGCtrlState(s, 50)[0].Visible {
+		t.Errorf("time = 0,-1 must never hide")
+	}
+}
+
+// A negative start never fires (stage.go:1832 @ 54d4148a).
+func TestResolveBGCtrlState_NegativeStart_NeverFires(t *testing.T) {
+	s := ctrlStage(BGCtrl{Type: "visible", Params: params("time", "-3,10", "value", "0")})
+	if !ResolveBGCtrlState(s, 5)[0].Visible {
+		t.Errorf("time = -3,10 must never hide")
+	}
+}
+
+// A start at or after the loop never fires (stage.go:1832 @ 54d4148a).
+func TestResolveBGCtrlState_StartAtOrAfterLoop_NeverFires(t *testing.T) {
+	s := ctrlStage(BGCtrl{Type: "visible", Params: params("time", "10,10,10", "value", "0")})
+	if !ResolveBGCtrlState(s, 25)[0].Visible {
+		t.Errorf("time = 10,10,10 must never hide")
+	}
+}
+
+// "time = 2,5" hides at 2..5 (inclusive end) and stays hidden at tick 9
+// (state is never undone, stage.go:1829-1850 @ 54d4148a).
+func TestResolveBGCtrlState_Visible_InclusiveEndThenPersists(t *testing.T) {
+	s := ctrlStage(BGCtrl{Type: "visible", Params: params("time", "2,5", "value", "0")})
+	for tick, want := range map[int]bool{1: true, 2: false, 5: false, 9: false} {
+		if got := ResolveBGCtrlState(s, tick)[0].Visible; got != want {
+			t.Errorf("tick %d: Visible = %v, want %v", tick, got, want)
+		}
+	}
+}
+
+// "time = 3," has an empty end, which is the start (stage.go:969-971
+// @ 54d4148a): the anim is set at 3 and stays.
+func TestResolveBGCtrlState_EmptyEnd_FiresAtStartAndStays(t *testing.T) {
+	s := ctrlStage(BGCtrl{Type: "anim", Params: params("time", "3,", "value", "7")})
+	for tick, want := range map[int]int{2: -1, 3: 7, 50: 7} {
+		if got := ResolveBGCtrlState(s, tick)[0].AnimAction; got != want {
+			t.Errorf("tick %d: AnimAction = %d, want %d", tick, got, want)
+		}
+	}
+}
+
+// A controller loop of 30 in a group of looptime 100 is anchored at the
+// start on the raw tick (stage.go:1844 @ 54d4148a): "time = 0,0,30" fires at
+// 120 and 150 (not at 100+30k within the group tick only), so a "visible = 1"
+// at tick 110 is overridden by the hide at 120 and at 150.
+func TestResolveBGCtrlState_ControllerLoopInGroupLoop_AnchoredOnRawTick(t *testing.T) {
+	s := Stage{
+		Elements: []BGElement{{Name: "e"}},
+		BGCtrlDefs: []BGCtrlDef{{LoopTime: 100, Controllers: []BGCtrl{
+			{Type: "visible", Params: params("time", "0,0,30", "value", "0")},
+			{Type: "visible", Time: 110, Params: params("value", "1")},
+		}}},
+	}
+	for tick, want := range map[int]bool{110: true, 119: true, 120: false, 149: false, 150: false, 199: false} {
+		if got := ResolveBGCtrlState(s, tick)[0].Visible; got != want {
+			t.Errorf("tick %d: Visible = %v, want %v", tick, got, want)
+		}
+	}
+}
+
+// "time = 5,," leaves loop and end alone: the sine restarts only at 5
+// (stage.go:969-971 @ 54d4148a).
+func TestResolveBGCtrlState_SinX_EmptyEndAndLoopRestartsOnlyAtStart(t *testing.T) {
+	c := BGCtrl{Type: "sinx", Params: params("time", "5,,", "value", "8,40,0")}
+	wantOffsets(t, sinStage(0, c), 0, 15, 8, 0) // e = 10: 8*sin(pi/2)
+	wantOffsets(t, sinStage(0, c), 0, 25, 0, 0) // e = 20: sin(pi)
 }
