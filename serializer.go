@@ -299,6 +299,16 @@ func writeCameraSection(w io.Writer, s Stage) error {
 			return fmt.Errorf("stage: writing %s: %w", f.key, err)
 		}
 	}
+	if s.BGdef.VerticalFollow != nil {
+		if _, err := fmt.Fprintf(w, "verticalfollow = %s\n", formatStageFloat(*s.BGdef.VerticalFollow)); err != nil {
+			return fmt.Errorf("stage: writing verticalfollow: %w", err)
+		}
+	}
+	if s.BGdef.FloorTension != 0 {
+		if _, err := fmt.Fprintf(w, "floortension = %d\n", s.BGdef.FloorTension); err != nil {
+			return fmt.Errorf("stage: writing floortension: %w", err)
+		}
+	}
 	if _, err := fmt.Fprintf(w, "zoomout = %s\n", formatStageFloat(s.BGdef.ZoomOut)); err != nil {
 		return fmt.Errorf("stage: writing zoomout: %w", err)
 	}

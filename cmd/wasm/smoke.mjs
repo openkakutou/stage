@@ -53,6 +53,8 @@ const stage = JSON.parse(okResult.stage ?? "null");
 assert(stage?.musicFile === "sound/theme.mp3", `stage musicFile is "sound/theme.mp3" (got: ${stage?.musicFile})`);
 assert(stage?.bgDef?.spriteFile === "stage0.sff", `stage spriteFile is "stage0.sff" (got: ${stage?.bgDef?.spriteFile})`);
 assert(stage?.bgDef?.zOffset === 220, `stage zOffset is 220 (got: ${stage?.bgDef?.zOffset})`);
+assert(stage?.bgDef?.verticalFollow === 0.35, `stage verticalFollow is 0.35 (got: ${stage?.bgDef?.verticalFollow})`);
+assert(stage?.bgDef?.floorTension === 24, `stage floorTension is 24 (got: ${stage?.bgDef?.floorTension})`);
 assert(Array.isArray(stage?.elements) && stage.elements.length === 3, "stage has 3 BG elements");
 assert(stage?.elements?.[1]?.type === "parallax", `second element is parallax (got: ${stage?.elements?.[1]?.type})`);
 assert(stage?.elements?.[2]?.type === "anim", `third element is anim (got: ${stage?.elements?.[2]?.type})`);

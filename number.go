@@ -164,3 +164,19 @@ func readOptionalInt(value string, out **int) {
 	readInts(value, &n)
 	*out = &n
 }
+
+// readOptionalFloat reads value into *out, allocating it, unless its first
+// comma part is blank: ReadF32 writes nothing then (src/common.go:1118-1131 @
+// 54d4148a), so an unset pointer stays nil.
+func readOptionalFloat(value string, out **float64) {
+	first, _, _ := strings.Cut(value, ",")
+	if strings.TrimSpace(first) == "" {
+		return
+	}
+	n := 0.0
+	if *out != nil {
+		n = **out
+	}
+	readFloats(value, &n)
+	*out = &n
+}

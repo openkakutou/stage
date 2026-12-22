@@ -140,7 +140,7 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 var numericKeys = map[string]bool{
 	"zoffset": true, "zoffsetlink": true, "localcoord": true, "xscale": true, "yscale": true,
 	"boundleft": true, "boundright": true, "boundhigh": true, "boundlow": true,
-	"startx": true, "starty": true, "tension": true, "zoomout": true, "zoomin": true,
+	"startx": true, "starty": true, "tension": true, "verticalfollow": true, "floortension": true, "zoomout": true, "zoomin": true,
 	"near": true, "far": true, "fov": true, "yshift": true,
 	"screenleft": true, "screenright": true, "leftbound": true, "rightbound": true,
 	"topbound": true, "botbound": true, "p1startz": true, "p2startz": true,

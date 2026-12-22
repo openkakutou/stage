@@ -69,6 +69,13 @@ engines accept both.
   (`layerno 1`) is an occurrence with an empty value. A key with an empty
   value keeps its default. Other sections still split on the first `=` and
   skip a line without one (backlog item 031).
+- `BGdef.VerticalFollow` (`[Camera]` `verticalfollow`) is `nil` when the key
+  is absent, whether or not the file has a `[Camera]` section: Ikemen GO
+  defaults it to `0.2` (`DefaultVerticalFollow`) in both cases, so a plain
+  float64 `0` would be wrong for a stage with no `[Camera]` section. A
+  consumer applies `DefaultVerticalFollow` for `nil` (JSON `null`). A
+  malformed value reads as `0`, like every number. `BGdef.FloorTension`
+  (`floortension`) is `0` when absent.
 - A `[StageInfo]` section present but omitting `xscale`/`yscale` defaults
   `BGdef.XScale`/`YScale` to `1` (no scaling), matching MUGEN/Ikemen GO's
   own default — a file with no `[StageInfo]` section at all leaves them at
@@ -123,6 +130,10 @@ reads back into an equivalent `Stage`.
   field is numeric and is always written — a zero value (e.g. `ZOffset`
   `0`, an element's `Delta` `0,0`) is meaningful `.def` data, not an
   "unset" sentinel.
+- The `[Camera]` section's `verticalfollow` key is written only when
+  `BGdef.VerticalFollow` is non-nil (an explicit `0` is kept), and
+  `floortension` only when non-zero, so a stage that had neither key does
+  not gain one that changes its behaviour.
 - `[Model]`, `[Scaling]`, the `[Camera]` section's `Near`/`Far`/`FOV`/
   `YShift` keys, and the `[PlayerInfo]` section's `TopBound`/`BottomBound`/
   `PlayerStartZ` keys are written only when `BGdef.ModelFile` is non-empty

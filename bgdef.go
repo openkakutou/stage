@@ -40,6 +40,19 @@ type BGdef struct {
 	// defaults it to Ikemen GO's 50 (camera.go:85) when a "[Camera]"
 	// section omits it.
 	Tension int `json:"tension"`
+	// VerticalFollow is how far the camera follows a fighter up (.def
+	// [Camera] "verticalfollow", stage.go:1382). nil when the key is absent,
+	// with or without a "[Camera]" section: Ikemen GO then uses
+	// DefaultVerticalFollow (camera.go:81), so a consumer reads
+	// "nil means DefaultVerticalFollow", never "nil means 0". A non-nil
+	// value is the one written, 0 included (no follow). Serialize writes
+	// the key only when it is non-nil.
+	VerticalFollow *float64 `json:"verticalFollow"`
+	// FloorTension is the vertical offset added to the highest fighter
+	// before VerticalFollow applies (.def [Camera] "floortension",
+	// stage.go:1383), 0 when absent (Ikemen GO's zero value). Serialize
+	// writes the key only when it is non-zero.
+	FloorTension int `json:"floorTension"`
 	// ZoomOut is the camera's maximum zoom-out scale factor, e.g. 0.75
 	// means the camera can shrink the view to 75% (.def [Camera]
 	// "zoomout").
@@ -73,3 +86,7 @@ type BGdef struct {
 	XScale float64 `json:"xScale"`
 	YScale float64 `json:"yScale"`
 }
+
+// DefaultVerticalFollow is the vertical follow Ikemen GO applies when a stage
+// has no "verticalfollow" key (camera.go:81 @ 54d4148a).
+const DefaultVerticalFollow = 0.2

@@ -18,6 +18,8 @@ boundhigh = -240
 boundlow = 0
 zoomout = 0.75
 zoomin = 1.5
+verticalfollow = 0.35
+floortension = 24
 
 [PlayerInfo]
 leftbound = -1000

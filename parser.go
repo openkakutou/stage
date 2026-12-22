@@ -415,6 +415,10 @@ func parseCameraKey(stage *Stage, key, value string) {
 		readInts(value, &stage.BGdef.CameraStartY)
 	case strings.EqualFold(key, "tension"):
 		readInts(value, &stage.BGdef.Tension)
+	case strings.EqualFold(key, "verticalfollow"):
+		readOptionalFloat(value, &stage.BGdef.VerticalFollow)
+	case strings.EqualFold(key, "floortension"):
+		readInts(value, &stage.BGdef.FloorTension)
 	case strings.EqualFold(key, "zoomout"):
 		readFloats(value, &stage.BGdef.ZoomOut)
 	case strings.EqualFold(key, "zoomin"):
