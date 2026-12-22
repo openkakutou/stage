@@ -461,3 +461,22 @@ func TestParse_BGCtrlDecimalTimes_ReadWholePart(t *testing.T) {
 		t.Errorf("LoopTime/Time = %d/%d, want 10/7", def.LoopTime, def.Controllers[0].Time)
 	}
 }
+
+// An explicit "looptime = 0" is not a missing key: Ikemen GO keeps the
+// controllers of such a group from ever firing (stage.go:1832 @ 54d4148a).
+func TestParse_BGCtrlDefLoopTime_TellsAnExplicitZeroFromNoKey(t *testing.T) {
+	src := "[BGCtrlDef a]\nlooptime = 0\n[BGCtrlDef b]\n[BGCtrlDef c]\nlooptime =\n[BGCtrlDef d]\nlooptime = 7\n[BGCtrlDef e]\nlooptime = abc\n"
+	s, err := Parse(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		loop int
+		zero bool
+	}{{0, true}, {0, false}, {0, false}, {7, false}, {0, true}}
+	for i, w := range want {
+		if g := s.BGCtrlDefs[i]; g.LoopTime != w.loop || g.ZeroLoopTime != w.zero {
+			t.Errorf("group %d: LoopTime %d, ZeroLoopTime %v; want %d, %v", i, g.LoopTime, g.ZeroLoopTime, w.loop, w.zero)
+		}
+	}
+}

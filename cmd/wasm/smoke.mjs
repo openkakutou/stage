@@ -13,6 +13,7 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -278,7 +279,12 @@ assert(ctrlResult.states[1][1].visible === true, "resolveBGCtrlState tick 30: la
 assert(ctrlResult.states[1][0].offsetX === 0 && ctrlResult.states[1][0].offsetY === 0, "resolveBGCtrlState rows carry offsetX/offsetY (0 here)");
 const ctrlEmpty = globalThis.OpenKakutouStage.resolveBGCtrlState(JSON.stringify({ stage: ctrlStage, ticks: [] }));
 assert(ctrlEmpty.error === null && Array.isArray(ctrlEmpty.states) && ctrlEmpty.states.length === 0, "resolveBGCtrlState with ticks [] returns an empty states array");
-assert(ctrlResult.states[2][0].visible === true && ctrlResult.states[2][0].animAction === -1, "resolveBGCtrlState tick 129 wraps (loop 100, t=29): visible again");
+assert(ctrlResult.states[2][0].visible === false && ctrlResult.states[2][0].animAction === -1, "resolveBGCtrlState tick 129 (loop 100): still hidden, the wrap keeps the state");
+assert(ctrlResult.states[0][0].animElapsed === 29 && ctrlResult.states[2][0].animElapsed === 129, `resolveBGCtrlState rows carry animElapsed (got: ${ctrlResult.states[0][0].animElapsed}, ${ctrlResult.states[2][0].animElapsed})`);
+const ctrlBackwards = globalThis.OpenKakutouStage.resolveBGCtrlState(
+	JSON.stringify({ stage: ctrlStage, ticks: [129, 29] }),
+);
+assert(ctrlBackwards.states[0][0].visible === false && ctrlBackwards.states[1][0].visible === true, "resolveBGCtrlState ticks in decreasing order: each row is the state at its own tick");
 const ctrlBad = globalThis.OpenKakutouStage.resolveBGCtrlState("not json");
 assert(ctrlBad.states === null && typeof ctrlBad.error === "string", "resolveBGCtrlState malformed JSON reports error");
 const ctrlArgs = globalThis.OpenKakutouStage.resolveBGCtrlState();
@@ -321,6 +327,55 @@ const placeBad = globalThis.OpenKakutouStage.placeBGElements("not json");
 assert(placeBad.placements === null && typeof placeBad.error === "string", "placeBGElements malformed JSON reports error");
 const placeArgs = globalThis.OpenKakutouStage.placeBGElements();
 assert(placeArgs.placements === null && typeof placeArgs.error === "string", "placeBGElements missing argument reports error");
+
+// --- openStage, placeBGElementsOf, closeStage: the stage is given once ---
+const openedStage = globalThis.OpenKakutouStage.openStage(JSON.stringify(placeStage));
+assert(openedStage.error === null && Number.isInteger(openedStage.handle) && openedStage.handle > 0, `openStage returns a positive integer handle (got: ${JSON.stringify(openedStage)})`);
+// sprites go as an Int32Array of 8 integers each: width, height, axisX, axisY,
+// offsetX, offsetY, flipH, flipV.
+const spriteInts = (...sprites) => new Int32Array(sprites.flatMap((s) => [s.width, s.height, s.axisX, s.axisY, s.offsetX ?? 0, s.offsetY ?? 0, s.flipH ? 1 : 0, s.flipV ? 1 : 0]));
+const placeOf = (handle, camX, sprites, tick = 0) => globalThis.OpenKakutouStage.placeBGElementsOf(
+	handle,
+	JSON.stringify({ tick, camera: { x: camX, y: 0, zoom: 1 }, view: { width: 320, height: 240 } }),
+	spriteInts(...sprites),
+);
+const placements = (result) => JSON.parse(result.placementsJSON ?? "null");
+const placedOf = placeOf(openedStage.handle, 0, [placeSprite, placeSprite]);
+assert(placedOf.error === null && isDeepStrictEqual(placements(placedOf), placeResult.placements), `placeBGElementsOf gives, as JSON text, the placements placeBGElements gives (got: ${JSON.stringify(placedOf)} want ${JSON.stringify(placeResult)})`);
+const placedOfMoved = placements(placeOf(openedStage.handle, 40, [placeSprite]));
+assert(placedOfMoved[0].x === 80 && placedOfMoved[1].drawn === false, "placeBGElementsOf: a second call with another camera moves the element, an element without a sprite entry is not drawn");
+const secondStage = globalThis.OpenKakutouStage.openStage(JSON.stringify({ ...placeStage, elements: [placeStage.elements[0]] }));
+assert(secondStage.handle !== openedStage.handle, "openStage gives each stage its own handle");
+assert(placements(placeOf(secondStage.handle, 0, [placeSprite])).length === 1 && placements(placeOf(openedStage.handle, 0, [placeSprite])).length === 2, "two opened stages are placed independently");
+const closedStage = globalThis.OpenKakutouStage.closeStage(openedStage.handle);
+assert(closedStage.error === null, `closeStage reports no error (got: ${closedStage.error})`);
+const placedClosed = placeOf(openedStage.handle, 0, [placeSprite]);
+assert(placedClosed.placementsJSON === null && /unknown handle/.test(placedClosed.error), `placeBGElementsOf on a closed handle reports it (got: ${placedClosed.error})`);
+assert(/unknown handle/.test(globalThis.OpenKakutouStage.closeStage(openedStage.handle).error ?? ""), "closeStage twice reports the unknown handle");
+assert(placeOf(secondStage.handle, 0, [placeSprite]).error === null, "closing one stage leaves the other usable");
+assert(globalThis.OpenKakutouStage.closeStage(secondStage.handle).error === null, "closeStage frees the second stage");
+const openBad = globalThis.OpenKakutouStage.openStage("not json");
+assert(openBad.handle === null && typeof openBad.error === "string", "openStage malformed JSON reports error and no handle");
+const openArgs = globalThis.OpenKakutouStage.openStage();
+assert(openArgs.handle === null && typeof openArgs.error === "string", "openStage missing argument reports error");
+const placeOfBad = globalThis.OpenKakutouStage.placeBGElementsOf(1, "not json", spriteInts());
+assert(placeOfBad.placementsJSON === null && typeof placeOfBad.error === "string", "placeBGElementsOf malformed JSON reports error");
+const placeOfType = globalThis.OpenKakutouStage.placeBGElementsOf("1", "{}", spriteInts());
+assert(placeOfType.placementsJSON === null && /handle/.test(placeOfType.error), `placeBGElementsOf a handle that is not a number reports error (got: ${placeOfType.error})`);
+const placeOfArgs = globalThis.OpenKakutouStage.placeBGElementsOf(1, "{}");
+assert(placeOfArgs.placementsJSON === null && typeof placeOfArgs.error === "string", "placeBGElementsOf missing argument reports error");
+const openedForSprites = globalThis.OpenKakutouStage.openStage(JSON.stringify(placeStage)).handle;
+for (const [what, sprites] of [["an array", [100, 50, 50, 30, 0, 0, 0, 0]], ["a Float64Array", new Float64Array(8)], ["an Int32Array of half a sprite", new Int32Array(4)]]) {
+	const placeOfSprites = globalThis.OpenKakutouStage.placeBGElementsOf(openedForSprites, "{}", sprites);
+	assert(placeOfSprites.placementsJSON === null && /sprites/.test(placeOfSprites.error), `placeBGElementsOf sprites given as ${what} reports error (got: ${placeOfSprites.error})`);
+}
+const placedFlipped = placements(placeOf(openedForSprites, 0, [{ ...placeSprite, flipH: true }, placeSprite]));
+assert(placedFlipped[0].width === -100 && placedFlipped[1].width === 100, `placeBGElementsOf reads the flip flags (got widths: ${placedFlipped[0].width}, ${placedFlipped[1].width})`);
+assert(globalThis.OpenKakutouStage.closeStage(openedForSprites).error === null, "closeStage frees the stage used for the sprites checks");
+const closeType = globalThis.OpenKakutouStage.closeStage(1.5);
+assert(typeof closeType.error === "string", "closeStage a handle that is not an integer reports error");
+const closeArgs = globalThis.OpenKakutouStage.closeStage();
+assert(typeof closeArgs.error === "string", "closeStage missing argument reports error");
 
 // --- resolveSprites: batched sprite pixel resolution (item 010) ---
 // v1-basic.sff carries exactly one real sprite, at (group 0, image 0) —
@@ -402,6 +457,18 @@ assert(malformedSpriteBatchResult[0].pixels === null, "resolveSprites: malformed
 assert(
 	typeof malformedSpriteBatchResult[0].error === "string" && malformedSpriteBatchResult[0].error.length > 0,
 	"resolveSprites: malformed sffBytes reports an error",
+);
+
+// --- an internal panic is reported in the call's own shape, naming the call ---
+// requests is not an array: reading its length makes syscall/js panic.
+const panicSpriteResult = globalThis.OpenKakutouStage.resolveSprites(sffBytes, undefined, null);
+assert(
+	Array.isArray(panicSpriteResult) && panicSpriteResult.length === 1 && panicSpriteResult[0].pixels === null,
+	`resolveSprites: an internal panic returns one result with null pixels (got: ${JSON.stringify(panicSpriteResult)})`,
+);
+assert(
+	typeof panicSpriteResult?.[0]?.error === "string" && panicSpriteResult[0].error.startsWith("OpenKakutouStage.resolveSprites: internal panic: "),
+	`resolveSprites: the error names the call and says it was an internal panic (got: ${panicSpriteResult?.[0]?.error})`,
 );
 
 // The module must still respond correctly after resolveSprites errors too.

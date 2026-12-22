@@ -19,6 +19,11 @@ type BGCtrlDef struct {
 	CtrlIDs []int `json:"ctrlIds"`
 	// LoopTime is the group's "looptime" key; 0 when absent.
 	LoopTime int `json:"loopTime"`
+	// ZeroLoopTime is true when the file gives "looptime = 0" explicitly: in
+	// Ikemen GO that group's controllers never fire (stage.go:1832 @
+	// 54d4148a), while an absent looptime means no loop. It only means
+	// something while LoopTime is 0: a nonzero LoopTime wins.
+	ZeroLoopTime bool `json:"zeroLoopTime"`
 	// Controllers are the group's "[BGCtrl <n>]" blocks, in file order.
 	Controllers []BGCtrl `json:"controllers"`
 }
@@ -121,6 +126,7 @@ func parseBGCtrlDefKey(def *BGCtrlDef, seen map[string]bool, key, value string) 
 	switch lower {
 	case "looptime":
 		readInts(value, &def.LoopTime)
+		def.ZeroLoopTime = def.LoopTime == 0 && strings.TrimSpace(strings.SplitN(value, ",", 2)[0]) != ""
 	case "ctrlid":
 		def.CtrlIDs = parseCtrlIDs(value)
 	}

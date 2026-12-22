@@ -20,7 +20,14 @@ never touch it.
 
 ## JS API
 
-The module registers a single global on `js.Global()` with seven functions.
+The module registers a single global on `js.Global()` with eleven functions.
+
+Every function returns its own documented shape and never throws: an internal
+panic is recovered at this boundary and comes back as that shape's `error`,
+`OpenKakutouStage.<call>: internal panic: <the panic>`, instead of crashing
+the whole page's WASM instance (`cmd/wasm/internal/guard`, which wraps every
+export in `main.go`). A prior error leaves the module usable: the next call is
+handled independently.
 
 ### Loading a stage
 
@@ -39,10 +46,7 @@ globalThis.OpenKakutouStage.load(defBytes)
   - `error` — a descriptive, line-numbered message naming what failed to
     parse, or the reason the call itself was malformed (e.g. a wrong
     argument count).
-- The function never throws: an internal panic is recovered at this
-  boundary and reported as `error` instead of crashing the whole page's
-  WASM instance. A prior error does not leave the module in a broken
-  state — the next call is handled independently.
+- The function never throws (see the top of this section).
 
 #### Example
 
@@ -103,9 +107,12 @@ globalThis.OpenKakutouStage.resolveBGCtrlState(requestJSON)
 
 `requestJSON` is `{ "stage": <load's stage>, "ticks": [int, ...] }`. Returns
 `{ states, error }`: `states` is one array per tick (same order as `ticks`),
-each holding one `{ name, visible, enabled, offsetX, offsetY, animAction }`
-per BG element (`animAction` is `-1` when not overridden); `error` is set
+each holding one `{ name, visible, enabled, offsetX, offsetY, animAction, animElapsed }`
+per BG element (`animAction` is `-1` when not overridden; `animElapsed` is the
+ticks its animation has played, to give `resolveAnimationFrames`); `error` is set
 (and `states` null) only for unparsable JSON or a wrong argument count.
+The controllers are played from tick 0 to the largest tick asked, once for the
+whole call (`stage.BGCtrlSimulation`): list the ticks in increasing order.
 Never throws. Rules: [decision 012](../.vibe/decisions/012-resolve-bgctrl-state-timing-and-targeting.md) [decision 014](../.vibe/decisions/014-bgctrl-ctrlid-lists-and-sine-controllers.md) and [decision 016](../.vibe/decisions/016-bgctrl-time-windows-as-ikemen-go.md).
 
 ### Placing the layers
@@ -136,6 +143,66 @@ for (const [i, p] of r.placements.entries()) {
     for (let k = p.firstX; k < p.firstX + p.countX; k++)
       drawSprite(i, p.x + k * p.stepX, p.y + j * p.stepY, p.width, p.height, p); // clip to p.clip*
 }
+```
+
+### Placing the layers of a stage given once
+
+```js
+globalThis.OpenKakutouStage.openStage(stageJSON)                           // { handle, error }
+globalThis.OpenKakutouStage.placeBGElementsOf(handle, requestJSON, sprites) // { placementsJSON, error }
+globalThis.OpenKakutouStage.closeStage(handle)                             // { error }
+```
+
+`placeBGElements` takes the whole stage as JSON on every call, and a preview
+calls it once per tick. `openStage` takes it once (`stageJSON` is `load`'s
+`stage`) and returns `{ handle, error }`: `handle` is a positive integer, `null`
+when `error` is set. `placeBGElementsOf` then places the layers:
+
+- `requestJSON` is placeBGElements' `{ tick, camera, view }`, without the
+  `stage` and the `sprites`;
+- `sprites` is an `Int32Array` of 8 integers per element, in element order, the
+  sprite it shows at the tick: `width, height, axisX, axisY, offsetX, offsetY,
+  flipH, flipV` (the last two 0 or 1), the fields of placeBGElements' `sprites`;
+  an element without an entry is not drawn. Decoding a JSON array of 90
+  objects took, in WASM, most of a call;
+- it returns `{ placementsJSON, error }`: `placementsJSON` is the JSON text of
+  the same array of placements `placeBGElements` returns in `placements` (parse
+  it with `JSON.parse`, as `load`'s `stage`), `null` when `error` is set (a
+  handle that is not open, unparsable JSON, `sprites` that is not an
+  `Int32Array` of whole sprites, a wrong argument count).
+
+The stage's controllers are kept played up to the last tick placed, so the
+ticks of a running preview, one more each call, cost one tick of simulation
+each; a tick back, or a jump, starts again from tick 0 (`stage.BGCtrlSimulation`).
+
+A handle is freed by `closeStage(handle)`, which returns `{ error }` (`null`, or
+the reason: a handle that is not open, so a second close says so) and after
+which the handle is unknown: it is never given again. Nothing else frees it:
+a page that opens stages and does not close them holds them until it unloads,
+so call `closeStage` when the preview ends or the stage is replaced. This is
+the one state this module keeps between calls; the sibling `character` module
+keeps none (each call is independent), and the game core keeps one
+process-wide instance for the page's life, with no handle and nothing to free.
+
+CPU time of one call in Node, on Otherworldly Forest (60 layers) and
+EXShadowPokemonGym (92 layers), the median of 5 runs of 300 consecutive ticks,
+over two rounds, with a load of 14 to 20 on 8 cores (no quiet machine was
+available, so every figure is inflated): `placeBGElements` 22 ms and 77 to
+82 ms with the animations in the stage, 20 to 22 ms and 50 to 53 ms without
+them (what the viewer sends); `placeBGElementsOf` 1.6 to 1.7 ms and 1.8 to
+2.0 ms (worst run 2.3 ms).
+
+```js
+const { handle, error } = OpenKakutouStage.openStage(JSON.stringify(stage));
+// every tick:
+const r = OpenKakutouStage.placeBGElementsOf(
+  handle,
+  JSON.stringify({ tick, camera: { x: camX, y: camY, zoom }, view: { width: 320, height: 240 } }),
+  spritesAsInt32Array,
+);
+const placements = JSON.parse(r.placementsJSON);
+// when the preview ends:
+OpenKakutouStage.closeStage(handle);
 ```
 
 ### Resolving layer transparency
@@ -312,7 +379,7 @@ for (const result of results) {
 `cmd/wasm/smoke.mjs` is a Node.js harness that loads a built module the
 same way a browser would (via `wasm_exec.js`) and exercises both the
 nominal path and error paths for `load`, `save`, `resolveAnimationFrames`,
-`resolveSprites`, `resolveBGBlends`, `placeBGElements` and `resolveBGCtrlState` — the closest thing to `go test` this file has, since
+`resolveSprites`, `resolveBGBlends`, `placeBGElements`, `openStage`, `placeBGElementsOf`, `closeStage` and `resolveBGCtrlState`, and an internal panic's error — the closest thing to `go test` this file has, since
 `syscall/js` code cannot run under the plain Go toolchain:
 
 ```sh

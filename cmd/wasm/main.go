@@ -18,6 +18,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"image/color"
@@ -25,25 +26,44 @@ import (
 
 	"github.com/openkakutou/sff"
 	stage "github.com/openkakutou/stage"
+	"github.com/openkakutou/stage/cmd/wasm/internal/guard"
+	"github.com/openkakutou/stage/cmd/wasm/internal/placer"
 )
+
+// opened holds the stages a page has opened with openStage, until it closes
+// them with closeStage.
+var opened = placer.New()
 
 func main() {
 	globalName := "OpenKakutouStage"
 	js.Global().Set(globalName, js.ValueOf(map[string]any{
-		"load":                   js.FuncOf(load),
-		"save":                   js.FuncOf(save),
-		"resolveAnimationFrames": js.FuncOf(resolveAnimationFrames),
-		"resolveSprites":         js.FuncOf(resolveSprites),
-		"loadSpriteSheet":        js.FuncOf(loadSpriteSheet),
-		"resolveBGCtrlState":     js.FuncOf(resolveBGCtrlState),
-		"resolveBGBlends":        js.FuncOf(resolveBGBlends),
-		"placeBGElements":        js.FuncOf(placeBGElements),
+		"load":                   exported("load", func(err error) any { return loadResult(nil, err) }, load),
+		"save":                   exported("save", func(err error) any { return saveResult(nil, err) }, save),
+		"resolveAnimationFrames": exported("resolveAnimationFrames", func(err error) any { return resolveAnimationFramesResult(nil, err) }, resolveAnimationFrames),
+		"resolveSprites":         exported("resolveSprites", func(err error) any { return []any{resolveSpritesResult(nil, 0, 0, err)} }, resolveSprites),
+		"loadSpriteSheet":        exported("loadSpriteSheet", func(err error) any { return loadSpriteSheetResult(nil, err) }, loadSpriteSheet),
+		"resolveBGCtrlState":     exported("resolveBGCtrlState", func(err error) any { return resolveBGCtrlStateResult(nil, err) }, resolveBGCtrlState),
+		"resolveBGBlends":        exported("resolveBGBlends", func(err error) any { return resolveBGBlendsResult(nil, err) }, resolveBGBlends),
+		"placeBGElements":        exported("placeBGElements", func(err error) any { return placeBGElementsResult(nil, err) }, placeBGElements),
+		"openStage":              exported("openStage", func(err error) any { return openStageResult(0, err) }, openStage),
+		"placeBGElementsOf":      exported("placeBGElementsOf", func(err error) any { return placementsJSONResult(nil, err) }, placeBGElementsOf),
+		"closeStage":             exported("closeStage", func(err error) any { return closeStageResult(err) }, closeStage),
 	}))
 
 	// Registering js.FuncOf callbacks does not keep the Go runtime alive on
 	// its own; block forever so OpenKakutouStage.load/save keep working for
 	// the lifetime of the page.
 	select {}
+}
+
+// exported wraps call as the JS function OpenKakutouStage.<name>: a panic
+// inside it does not tear down the page's WASM instance, it comes back as the
+// call's own documented result built by failure, with an error naming the call
+// and the panic (see guard.Recover). Every export goes through it.
+func exported(name string, failure func(error) any, call func(this js.Value, args []js.Value) any) js.Func {
+	return js.FuncOf(func(this js.Value, args []js.Value) any {
+		return guard.Recover(name, failure, func() any { return call(this, args) })
+	})
 }
 
 // load is OpenKakutouStage.load(defBytes) as seen from JS: defBytes is a
@@ -53,15 +73,6 @@ func main() {
 // fields is non-null — never throws and never lets an internal panic
 // escape to the JS caller.
 func load(this js.Value, args []js.Value) any {
-	defer func() {
-		// A panic here would otherwise propagate out of the js.Func
-		// callback and tear down the whole page's WASM instance; recover
-		// is this boundary's own responsibility, not Parse's (which
-		// already returns descriptive errors for every malformed-input
-		// path it knows about).
-		recover()
-	}()
-
 	if len(args) != 1 {
 		return loadResult(nil, fmt.Errorf("OpenKakutouStage.load: expected 1 argument (defBytes), got %d", len(args)))
 	}
@@ -121,12 +132,6 @@ func loadResult(stageJSON []byte, err error) map[string]any {
 // otherwise (see stage.SerializeDef) — and error is null; on failure bytes
 // is null and error is a descriptive string. Never throws.
 func save(this js.Value, args []js.Value) any {
-	defer func() {
-		// See load's identical recover() — a panic here would otherwise
-		// tear down the whole page's WASM instance.
-		recover()
-	}()
-
 	if len(args) != 2 {
 		return saveResult(nil, fmt.Errorf("OpenKakutouStage.save: expected 2 arguments (originalDefBytes, editedStageJSON), got %d", len(args)))
 	}
@@ -196,12 +201,6 @@ type animationFrameRequest struct {
 // when requestsJSON itself cannot be parsed, or the argument count is
 // wrong. Never throws.
 func resolveAnimationFrames(this js.Value, args []js.Value) any {
-	defer func() {
-		// See load's identical recover() — a panic here would otherwise
-		// tear down the whole page's WASM instance.
-		recover()
-	}()
-
 	if len(args) != 1 {
 		return resolveAnimationFramesResult(nil, fmt.Errorf("OpenKakutouStage.resolveAnimationFrames: expected 1 argument (requestsJSON), got %d", len(args)))
 	}
@@ -255,12 +254,6 @@ func resolveAnimationFramesResult(sprites []map[string]any, err error) map[strin
 // beyond argument conversion and batching: all real decoding lives in the
 // external sff module's ResolveSpritePixels.
 func resolveSprites(this js.Value, args []js.Value) any {
-	defer func() {
-		// See load's identical recover() — a panic here would otherwise
-		// tear down the whole page's WASM instance.
-		recover()
-	}()
-
 	if len(args) != 3 {
 		return []any{resolveSpritesResult(nil, 0, 0, fmt.Errorf("OpenKakutouStage.resolveSprites: expected 3 arguments (sffBytes, requests, overrideBytes), got %d", len(args)))}
 	}
@@ -298,11 +291,6 @@ func resolveSprites(this js.Value, args []js.Value) any {
 // palette index, never pixels; see resolveSprites for those) — the same
 // shape the sff module's own OpenKakutouSff.load returns. Never throws.
 func loadSpriteSheet(this js.Value, args []js.Value) any {
-	defer func() {
-		// See load's identical recover().
-		recover()
-	}()
-
 	if len(args) != 1 {
 		return loadSpriteSheetResult(nil, fmt.Errorf("OpenKakutouStage.loadSpriteSheet: expected 1 argument (sffBytes), got %d", len(args)))
 	}
@@ -410,11 +398,6 @@ type bgCtrlStateRequest struct {
 // is only set (states null) when requestJSON cannot be parsed or the
 // argument count is wrong. Never throws.
 func resolveBGCtrlState(this js.Value, args []js.Value) any {
-	defer func() {
-		// See load's identical recover().
-		recover()
-	}()
-
 	if len(args) != 1 {
 		return resolveBGCtrlStateResult(nil, fmt.Errorf("OpenKakutouStage.resolveBGCtrlState: expected 1 argument (requestJSON), got %d", len(args)))
 	}
@@ -422,11 +405,14 @@ func resolveBGCtrlState(this js.Value, args []js.Value) any {
 	if err := json.Unmarshal([]byte(args[0].String()), &req); err != nil {
 		return resolveBGCtrlStateResult(nil, fmt.Errorf("OpenKakutouStage.resolveBGCtrlState: requestJSON: %w", err))
 	}
+	// One simulation for all the ticks: they cost only the distance between
+	// one tick and the next when they increase.
+	sim := stage.NewBGCtrlSimulation(req.Stage)
 	perTick := make([]any, len(req.Ticks))
 	for i, tick := range req.Ticks {
 		// Round-trip through JSON so BGLayerState's struct tags stay the
 		// single list of fields (js.ValueOf cannot take a struct).
-		data, err := json.Marshal(stage.ResolveBGCtrlState(req.Stage, tick))
+		data, err := json.Marshal(sim.StateAt(tick))
 		if err != nil {
 			return resolveBGCtrlStateResult(nil, fmt.Errorf("OpenKakutouStage.resolveBGCtrlState: encoding states: %w", err))
 		}
@@ -463,11 +449,6 @@ type bgBlendRequest struct {
 // error is only set (blends null) when requestsJSON cannot be parsed or the
 // argument count is wrong. Never throws.
 func resolveBGBlends(this js.Value, args []js.Value) any {
-	defer func() {
-		// See load's identical recover().
-		recover()
-	}()
-
 	if len(args) != 1 {
 		return resolveBGBlendsResult(nil, fmt.Errorf("OpenKakutouStage.resolveBGBlends: expected 1 argument (requestsJSON), got %d", len(args)))
 	}
@@ -514,11 +495,6 @@ type placeRequest struct {
 // null) when requestJSON cannot be parsed or the argument count is wrong.
 // Never throws.
 func placeBGElements(this js.Value, args []js.Value) any {
-	defer func() {
-		// See load's identical recover().
-		recover()
-	}()
-
 	if len(args) != 1 {
 		return placeBGElementsResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElements: expected 1 argument (requestJSON), got %d", len(args)))
 	}
@@ -547,4 +523,164 @@ func placeBGElementsResult(placements []any, err error) map[string]any {
 		return map[string]any{"placements": nil, "error": err.Error()}
 	}
 	return map[string]any{"placements": placements, "error": nil}
+}
+
+// openStage is OpenKakutouStage.openStage(stageJSON) as seen from JS:
+// stageJSON is a stage's JSON (load's "stage"). It keeps the stage, once, and
+// returns { handle, error }: handle is a positive integer naming it for
+// placeBGElementsOf and closeStage, null on error (unparsable JSON, a wrong
+// argument count). The stage stays held until closeStage: a page that opens
+// stages without closing them holds them until it unloads. Never throws.
+func openStage(this js.Value, args []js.Value) any {
+	if len(args) != 1 {
+		return openStageResult(0, fmt.Errorf("OpenKakutouStage.openStage: expected 1 argument (stageJSON), got %d", len(args)))
+	}
+	var s stage.Stage
+	if err := json.Unmarshal([]byte(args[0].String()), &s); err != nil {
+		return openStageResult(0, fmt.Errorf("OpenKakutouStage.openStage: stageJSON: %w", err))
+	}
+	return openStageResult(opened.Open(s), nil)
+}
+
+// openStageResult builds the { handle, error } return shape; handle is null
+// on error.
+func openStageResult(handle int, err error) map[string]any {
+	if err != nil {
+		return map[string]any{"handle": nil, "error": err.Error()}
+	}
+	return map[string]any{"handle": handle, "error": nil}
+}
+
+// placeOpenedRequest is placeBGElementsOf's JSON input: placeRequest without
+// the stage, which the handle names, and without the sprites, which come as an
+// Int32Array.
+type placeOpenedRequest struct {
+	Tick   int            `json:"tick"`
+	Camera stage.BGCamera `json:"camera"`
+	View   stage.BGView   `json:"view"`
+}
+
+// spriteFields is the number of integers one sprite takes in the Int32Array
+// placeBGElementsOf reads: width, height, axisX, axisY, offsetX, offsetY,
+// flipH and flipV (0 or 1), the fields of stage.BGSprite in that order.
+const spriteFields = 8
+
+// placeBGElementsOf is OpenKakutouStage.placeBGElementsOf(handle, requestJSON,
+// sprites) as seen from JS: handle comes from openStage, requestJSON is a JSON
+// { tick, camera, view } object (placeBGElements' without the stage and the
+// sprites) and sprites is an Int32Array holding spriteFields integers per
+// element, in element order, the sprite each shows at the tick (placeBGElements'
+// "sprites"; an element without an entry is not drawn). Sprites are numbers
+// in an array and placements come back as JSON text because decoding a JSON
+// array of 90 objects took, in WASM, most of the time of a call. It returns
+// { placementsJSON, error }: placementsJSON is the JSON text of the array of
+// stage.BGPlacement, one per element in element order, as load's stage is the
+// JSON text of the stage; error is set (placementsJSON null) for a handle that
+// is not open, unparsable JSON, sprites that are not an Int32Array of whole
+// sprites or a wrong argument count. Ticks may come in any order; consecutive
+// increasing ticks are the cheap case. Never throws.
+func placeBGElementsOf(this js.Value, args []js.Value) any {
+	if len(args) != 3 {
+		return placementsJSONResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElementsOf: expected 3 arguments (handle, requestJSON, sprites), got %d", len(args)))
+	}
+	handle, err := handleFromJS(args[0])
+	if err != nil {
+		return placementsJSONResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElementsOf: handle: %w", err))
+	}
+	var req placeOpenedRequest
+	if err := json.Unmarshal([]byte(args[1].String()), &req); err != nil {
+		return placementsJSONResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElementsOf: requestJSON: %w", err))
+	}
+	sprites, err := spritesFromJS(args[2])
+	if err != nil {
+		return placementsJSONResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElementsOf: sprites: %w", err))
+	}
+	placed, err := opened.Place(handle, req.Tick, req.Camera, req.View, sprites)
+	if err != nil {
+		return placementsJSONResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElementsOf: %w", err))
+	}
+	data, err := json.Marshal(placed)
+	if err != nil {
+		return placementsJSONResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElementsOf: encoding placements: %w", err))
+	}
+	return placementsJSONResult(data, nil)
+}
+
+// spritesFromJS reads the sprites of an Int32Array of spriteFields integers
+// each.
+func spritesFromJS(v js.Value) ([]stage.BGSprite, error) {
+	if !v.InstanceOf(js.Global().Get("Int32Array")) {
+		return nil, fmt.Errorf("expected an Int32Array, got %v", v.Type())
+	}
+	count := v.Get("length").Int()
+	if count%spriteFields != 0 {
+		return nil, fmt.Errorf("expected %d integers per sprite, got a length of %d", spriteFields, count)
+	}
+	raw := make([]byte, 4*count)
+	bytesView := js.Global().Get("Uint8Array").New(v.Get("buffer"), v.Get("byteOffset"), v.Get("byteLength"))
+	js.CopyBytesToGo(raw, bytesView)
+	sprites := make([]stage.BGSprite, count/spriteFields)
+	for i := range sprites {
+		first := i * spriteFields
+		sprites[i] = stage.BGSprite{
+			Width: int32At(raw, first), Height: int32At(raw, first+1),
+			AxisX: int32At(raw, first+2), AxisY: int32At(raw, first+3),
+			OffsetX: int32At(raw, first+4), OffsetY: int32At(raw, first+5),
+			FlipH: int32At(raw, first+6) != 0, FlipV: int32At(raw, first+7) != 0,
+		}
+	}
+	return sprites, nil
+}
+
+// int32At reads the index-th little-endian int32 of raw, as a typed array of
+// a WebAssembly host holds it.
+func int32At(raw []byte, index int) int {
+	return int(int32(binary.LittleEndian.Uint32(raw[4*index:])))
+}
+
+// placementsJSONResult builds placeBGElementsOf's { placementsJSON, error }
+// return shape. Exactly one field is ever non-null.
+func placementsJSONResult(placementsJSON []byte, err error) map[string]any {
+	if err != nil {
+		return map[string]any{"placementsJSON": nil, "error": err.Error()}
+	}
+	return map[string]any{"placementsJSON": string(placementsJSON), "error": nil}
+}
+
+// closeStage is OpenKakutouStage.closeStage(handle) as seen from JS: it frees
+// the stage opened as handle, which can no longer be used. Returns { error }:
+// null on success, else the reason (a handle that is not open, a wrong
+// argument count). Never throws.
+func closeStage(this js.Value, args []js.Value) any {
+	if len(args) != 1 {
+		return closeStageResult(fmt.Errorf("OpenKakutouStage.closeStage: expected 1 argument (handle), got %d", len(args)))
+	}
+	handle, err := handleFromJS(args[0])
+	if err != nil {
+		return closeStageResult(fmt.Errorf("OpenKakutouStage.closeStage: handle: %w", err))
+	}
+	if err := opened.Close(handle); err != nil {
+		return closeStageResult(fmt.Errorf("OpenKakutouStage.closeStage: %w", err))
+	}
+	return closeStageResult(nil)
+}
+
+// closeStageResult builds closeStage's { error } return shape.
+func closeStageResult(err error) map[string]any {
+	if err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	return map[string]any{"error": nil}
+}
+
+// handleFromJS reads a handle, which must be a JS number holding an integer.
+func handleFromJS(v js.Value) (int, error) {
+	if v.Type() != js.TypeNumber {
+		return 0, fmt.Errorf("expected a number, got %v", v.Type())
+	}
+	f := v.Float()
+	if f != float64(int(f)) {
+		return 0, fmt.Errorf("expected an integer, got %v", f)
+	}
+	return int(f), nil
 }

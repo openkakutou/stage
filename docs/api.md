@@ -355,8 +355,8 @@ Not read, none being written by a stage of the quick-versus collection:
 tile step.
 
 ```go
-// The game core, natively, every tick:
-states := stage.ResolveBGCtrlState(*st, tick)
+// The game core, natively, every tick (sim := stage.NewBGCtrlSimulation(*st) once per stage):
+states := sim.StateAt(tick)
 placed = stage.PlaceBGElements(st, states, sprites, stage.BGCamera{X: camX, Y: camY, Zoom: zoom},
 	stage.BGView{Width: 320, Height: 240}, placed) // placed is reused
 for i, p := range placed {
@@ -443,32 +443,78 @@ into an equivalent result. See
 `.vibe/decisions/004-bg-animation-model-and-parallax-formula.md` and
 `.vibe/decisions/006-begin-action-parsing-frame-fields-and-serialize-scope.md`.
 
-## `ResolveBGCtrlState`
+## `ResolveBGCtrlState` and `BGCtrlSimulation`
 
 ```go
 func ResolveBGCtrlState(s Stage, tick int) []BGLayerState
+
+func NewBGCtrlSimulation(s Stage) *BGCtrlSimulation
+func (sim *BGCtrlSimulation) StateAt(tick int) []BGLayerState
 ```
 
 Returns, per element of `s.Elements` (same order), the state its `BGCtrl`
 controllers put it in at `tick`: `Name`, `Visible` and `Enabled` (default
-true), `OffsetX`/`OffsetY` (default 0), `AnimAction` (-1 = no override).
+true), `OffsetX`/`OffsetY` (default 0), `AnimAction` (-1 = no override) and
+`AnimElapsed` (the ticks its animation has played: pass it to
+`ResolveBGAnimFrame`).
+
+The controllers are played one tick after the other, as Ikemen GO does
+(`bgCtrlAction` then `bgAction.action`, stage.go:1829-1850, 2034-2093 @
+54d4148a): each tick, every controller in file order whose window is active
+runs on the elements it targets, then each element moves. Nothing is undone
+after a window and nothing is rebuilt when a group's `LoopTime` wraps, so
+`posadd` and `veladd` add on every active tick, a state carries over the wrap,
+and the controller that ran last decides an attribute. This is why a state
+cannot be computed from the tick alone: it is played from tick 0.
+
+- `ResolveBGCtrlState` plays a new simulation from tick 0 to `tick`: on the
+  92-element, 100-controller stage EXShadowPokemonGym it took 4 ms at tick 3600
+  under a load of about 6 on 8 cores, and 17 ms under a load of 17 (wall time;
+  no measurement on a quiet machine). Use it for one tick.
+- A `BGCtrlSimulation` keeps the state it reached: `StateAt` on a later tick
+  plays only the ticks in between (10 microseconds for the next tick on the
+  same stage, under a load of about 6), on an earlier tick it starts again from
+  0. A player of successive ticks keeps one simulation per stage; it keeps no
+  reference to `s`. Not safe for concurrent use.
+- A tick below 0 counts as 0 and a tick above 262144 (about 1.2 hours at 60
+  ticks a second) as 262144, so that a huge tick does not hang the caller (the
+  simulation of 1048576 ticks took 3.5 s on the stage above under a heavy load,
+  so 262144 takes about a quarter of that).
+
 Handled controller types: `visible`, `enabled` (also spelled `enable`), `posset`, `posadd`, `velset`,
 `veladd`, `anim`, `sinx`, `siny` (a sine added to `OffsetX`/`OffsetY`); others
-and unparsable values are ignored. A controller's `time` window is read on
-the raw tick, as Ikemen GO does: `time = start, end, loop` is active when
+and unparsable values are ignored. A `posset`, `posadd`, `velset` or `veladd`
+that gives only `x` or only `y` changes only that axis (a blank value is no
+value), as Ikemen GO does (stage.go:1903-1910, 1993-2000). A controller's `time`
+window is read on the raw tick: `time = start, end, loop` is active when
 `start <= tick` and `(tick - start) mod loop <= end - start`, the end being
 inclusive; a missing or empty end equals the start; the controller's own loop
-replaces the group's `LoopTime`, and the window is anchored at its start; the
-end is clamped to the loop; `start < 0`, `start >= loop` or `end < start` never
-fires. The effect stays after the window, within the group period; the state is
-rebuilt at each group period start (every `LoopTime` ticks when `LoopTime > 0`).
-A controller targets the elements
+replaces the group's, and the window is anchored at its start; the end is
+clamped to the loop; `start < 0`, `start >= loop` or `end < start` never fires.
+A loop of 0, written as `looptime = 0` on the group (`BGCtrlDef.ZeroLoopTime`)
+or as the third `time` field, disables the controller (stage.go:1832); a group
+without a `looptime` has no loop. A controller targets the elements
 whose `ID` is in its effective `ctrlID` list (its own when non-empty, else its
 group's); an empty list or exactly `-1` targets every element, and an explicit
 `0` targets the elements without an `id`.
-Controllers in effect fold in the chronological order they last fired (file
-order breaks ties). An element's own `velocity`, `sin.x` and `sin.y` keys move it
-from the first tick as well (`OffsetX` is `velocity * tick` plus the sine); a
-`sinx`/`siny` controller replaces the own sine once fired, while a `velset` or
-`veladd` controller adds to the own velocity instead of replacing it. Never
-errors or panics. Full rules: decisions `012`, `014` and `016`.
+
+An element starts with its own `velocity`, `sin.x` and `sin.y` keys: a `velset`
+controller replaces the velocity and a `veladd` adds to it, a `sinx`/`siny`
+controller replaces the sine of its axis. `AnimElapsed` is the tick count since
+the start, or since an `anim` controller last ran (it restarts the animation
+on every tick it is active, `changeAnim`, stage.go:536-565); it, and the sine,
+stand still while the element is disabled (stage.go:2083-2092).
+
+The state at `tick` is the one after the `tick` first ticks with the controllers
+of tick `tick` applied: an effect of `time = 10` shows at tick 10, the position
+it moves by its velocity from tick 11. A picture of the real Ikemen GO at its
+frame `t` shows the controllers of stage time up to `t - 1` and the movement of
+`t` frames, so it equals tick `t` of this library except at the exact tick a
+controller fires, where the library already shows the controller. (Checked
+against the real program: the 50 visible controllers of EXShadowPokemonGym
+driving a row of 50 elements, at 13 ticks over 4 group loops, gave the same
+elements shown at each tick but the three where a controller fires, where
+the real picture was one controller behind.)
+Not read: an `anim` to an action the stage does not declare, which Ikemen GO
+ignores (`changeAnim`), and `positionlink`. Never errors or panics. Full
+rules: decisions `012`, `014` and `016`.

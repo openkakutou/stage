@@ -178,7 +178,7 @@ current at a given elapsed tick count, honoring `LoopStart`;
 
 ## `BGCtrlDef` / `BGCtrl`
 
-`Stage.BGCtrlDefs` holds each `[BGCtrlDef <name>]` group (`Name`, `CtrlIDs`, `LoopTime`) with its `Controllers`, the `[BGCtrl <n>]` blocks that follow it by position (names repeat in real files). A `BGCtrl` has a lowercased `Type`, `CtrlIDs`, `Time` and ordered raw `Params` (`Key`, `Value`). Unknown types and parameters are kept as written; `CtrlIDs` is the comma-separated `ctrlID` list (nil when absent or empty, read leniently as Ikemen GO does, decision `014`); a multi-value `time` (`a,b,c`) leaves `Time` at 0 and stays raw in `Params`. Written by `Serialize`; an unmodified save through `Document` stays byte-exact, and an edit to only these entries is patched in place by `SerializeDef`.
+`Stage.BGCtrlDefs` holds each `[BGCtrlDef <name>]` group (`Name`, `CtrlIDs`, `LoopTime`, `ZeroLoopTime`: an explicit `looptime = 0`, which disables the group's controllers, where an absent `looptime` is no loop) with its `Controllers`, the `[BGCtrl <n>]` blocks that follow it by position (names repeat in real files). A `BGCtrl` has a lowercased `Type`, `CtrlIDs`, `Time` and ordered raw `Params` (`Key`, `Value`). Unknown types and parameters are kept as written; `CtrlIDs` is the comma-separated `ctrlID` list (nil when absent or empty, read leniently as Ikemen GO does, decision `014`); a multi-value `time` (`a,b,c`) leaves `Time` at 0 and stays raw in `Params`. Written by `Serialize`; an unmodified save through `Document` stays byte-exact, and an edit to only these entries is patched in place by `SerializeDef`.
 
 ## `CameraBounds` vs `StageBoundaries`
 

@@ -257,7 +257,7 @@ func patchBGCtrlDefs(original []byte, baseline, edited Stage) ([]byte, bool) {
 		}
 		edits.patchSection(g.section, [][3]string{
 			{"ctrlID", formatCtrlIDs(bg.CtrlIDs), formatCtrlIDs(eg.CtrlIDs)},
-			{"looptime", strconv.Itoa(bg.LoopTime), strconv.Itoa(eg.LoopTime)},
+			{"looptime", loopTimeText(bg), loopTimeText(eg)},
 		}, nil, nil)
 		for ci, bc := range bg.Controllers {
 			ec := eg.Controllers[ci]
@@ -282,4 +282,13 @@ func patchBGCtrlDefs(original []byte, baseline, edited Stage) ([]byte, bool) {
 		return nil, false
 	}
 	return patched, true
+}
+
+// loopTimeText is the looptime value as written in the file, empty when the
+// group has no looptime key.
+func loopTimeText(g BGCtrlDef) string {
+	if g.loopTime() < 0 && g.LoopTime == 0 {
+		return ""
+	}
+	return strconv.Itoa(g.LoopTime)
 }

@@ -355,3 +355,32 @@ func TestSerializeDef_RepeatedTypedKeyEdit_PatchesTheLineIkemenReads(t *testing.
 		t.Fatalf("unexpected patch\n--- got ---\n%s\n--- want ---\n%s", got, want)
 	}
 }
+
+func TestSerialize_ZeroLoopTime_IsWrittenAndReadBack(t *testing.T) {
+	s := Stage{BGCtrlDefs: []BGCtrlDef{{Name: "off", ZeroLoopTime: true}, {Name: "none"}}}
+	var buf bytes.Buffer
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatal(err)
+	}
+	if want := "[BGCtrlDef off]\nlooptime = 0\n\n[BGCtrlDef none]\n\n"; !strings.Contains(buf.String(), want) {
+		t.Fatalf("missing %q in:\n%s", want, buf.String())
+	}
+	got := mustParseBytes(t, buf.Bytes())
+	if !got.BGCtrlDefs[0].ZeroLoopTime || got.BGCtrlDefs[1].ZeroLoopTime {
+		t.Errorf("read back %+v", got.BGCtrlDefs)
+	}
+}
+
+func TestSerializeDef_ZeroLoopTimeEdit_PatchesOnlyTheLooptimeLines(t *testing.T) {
+	data := readTestdataFile(t, bgctrlFixture)
+	got := editFixture(t, data, func(s *Stage) {
+		s.BGCtrlDefs[0].LoopTime = 0
+		s.BGCtrlDefs[0].ZeroLoopTime = true
+		s.BGCtrlDefs[1].LoopTime = 0
+	})
+	want := strings.Replace(string(data), "looptime = 120\n", "looptime = 0\n", 1)
+	want = strings.Replace(want, "looptime = 240\n", "looptime = \n", 1) // a blank value reads as no looptime
+	if got != want {
+		t.Fatalf("unexpected patch\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+}

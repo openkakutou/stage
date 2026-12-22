@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-22
+
+### Added
+- The web build can open a stage once and place its layers by tick and camera (`openStage`, `placeBGElementsOf`, `closeStage`): about ten times faster than sending the stage each time, or more.
+- `BGCtrlSimulation` plays a stage's background controllers tick by tick, and says when an animation restarted (`AnimElapsed`).
+
+### Changed
+- `ResolveBGCtrlState` costs more the later the tick: keep a `BGCtrlSimulation` to show successive ticks.
+
+### Fixed
+- Background controllers follow Ikemen GO over time: `posadd` and `veladd` add on every tick they are active, a loop goes on from the state it reached instead of starting over, `velset` replaces the layer's own speed, a controller that names one axis leaves the other, and `looptime = 0` disables a group.
+- Every call of the web build returns its error after an internal one, instead of nothing.
+
 ## [0.28.1] - 2026-12-22
 
 ### Fixed
@@ -252,7 +265,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.28.1...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/openkakutou/stage/compare/v0.28.1...v0.29.0
 [0.28.1]: https://github.com/openkakutou/stage/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/openkakutou/stage/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/openkakutou/stage/compare/v0.26.0...v0.27.0

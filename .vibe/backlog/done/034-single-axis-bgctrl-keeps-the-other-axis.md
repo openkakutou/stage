@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # A background controller that sets one axis leaves the other alone
@@ -12,5 +12,8 @@ Found by the review of item 032 (2026-12-19). This behaviour existed before item
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO compatibility; Ikemen GO is the reference.
 
 ## Acceptance Criteria
-- [ ] A controller that gives one axis changes only that axis, for posset, posadd, velset and veladd, as Ikemen GO does (cited)
-- [ ] A test covers each of these types with only `x` and with only `y`
+- [x] A controller that gives one axis changes only that axis, for posset, posadd, velset and veladd, as Ikemen GO does (cited)
+- [x] A test covers each of these types with only `x` and with only `y`
+
+## Result
+A blank axis is left as it was, for the four position and velocity controllers.

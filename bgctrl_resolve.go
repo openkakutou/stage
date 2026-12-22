@@ -1,9 +1,6 @@
 package stage
 
-import (
-	"math"
-	"sort"
-)
+import "math"
 
 // BGLayerState is one BG element's controller-driven state at a tick, as
 // returned by ResolveBGCtrlState.
@@ -25,71 +22,180 @@ type BGLayerState struct {
 	// AnimAction is the action number set by an "anim" controller, or -1
 	// when no controller overrides the element's own action.
 	AnimAction int `json:"animAction"`
+	// AnimElapsed is the number of ticks the element's animation has played:
+	// since tick 0, or since an "anim" controller last restarted it (it does
+	// so on every tick it is in effect). It stands still while the element is
+	// disabled, as Ikemen GO steps the animation only for an enabled element
+	// (stage.go:2085-2092 @ 54d4148a). Pass it, with AnimAction's animation,
+	// to ResolveBGAnimFrame.
+	AnimElapsed int `json:"animElapsed"`
 }
 
+// maxBGCtrlTick is the last tick a simulation runs to; a later tick gets the
+// state of this one. About 1.2 hours at 60 ticks a second: far past any
+// match, and what keeps a huge tick from hanging the caller (under a second of
+// simulation, 3.5 s measured at 1 << 20 under a load of 17, on a stage of 92
+// elements and 100 controllers).
+const maxBGCtrlTick = 1 << 18
+
 // ResolveBGCtrlState resolves, for every element of s (same order as
-// s.Elements), the state its BGCtrl controllers put it in at tick. Pure and
-// total: it never errors or panics. Rules (see decisions 012, 014 and 016):
+// s.Elements), the state its BGCtrl controllers put it in at tick: it runs a
+// BGCtrlSimulation from tick 0 up to tick, so its cost grows with tick. A
+// caller that resolves successive ticks keeps one BGCtrlSimulation instead.
+// Pure and total: it never errors or panics.
+func ResolveBGCtrlState(s Stage, tick int) []BGLayerState {
+	return NewBGCtrlSimulation(s).StateAt(tick)
+}
+
+// BGCtrlSimulation plays a stage's background controllers one tick after the
+// other, as Ikemen GO does (Stage.bgCtrlAction then bgAction.action every
+// tick, stage.go:1829-1850, 2034-2093 @ 54d4148a), and gives the state at any
+// tick. Rules (see decisions 012, 014 and 016):
 //
-//   - A negative tick counts as 0. Windows are evaluated on the raw tick; a
-//     controller counts only once it has fired within the current group
-//     period (tick mod LoopTime when LoopTime > 0).
+//   - Every tick, each controller in file order (groups in file order) whose
+//     window is active runs on the elements it targets, then each element
+//     moves: its position adds its velocity and its sine time advances.
+//     Nothing is undone after a window and nothing is rebuilt when a group's
+//     loop wraps, so a state carries over: posadd and veladd add on every
+//     active tick, and the latest controller to run decides an attribute.
 //   - A controller targets an element as decided in ctrlTargets: its own
 //     CtrlIDs when non-empty, else its group's; empty or exactly [-1] means
 //     every element, otherwise the elements whose ID is in the list.
-//   - A controller fires on ticks start <= tick <= end (end inclusive, equal
-//     to start when omitted) of its "time" list "start,end,loop" (kept raw
-//     in Params), repeated every loop ticks from start, loop being the
-//     third field else the group's LoopTime (stage.go:1829-1850 @
-//     54d4148a). Its effect stays after the window.
-//   - Controllers that have fired are folded in chronological order of
-//     their last firing tick, file order breaking ties, so the latest one
-//     wins for an attribute. Groups are folded in file order.
-//   - An element's own "velocity", "sin.x" and "sin.y" keys move it from the
-//     first tick, under the controllers' effects (stage.go:40-61, 503-526).
-//     shortcut: a velset or veladd controller does not replace the own
-//     velocity: the two add up; no stage of the quick-versus collection has
-//     both.
+//   - A controller is active on ticks start <= tick <= end (end inclusive,
+//     equal to start when omitted) of its "time" list "start,end,loop" (kept
+//     raw in Params), repeated every loop ticks from start, loop being the
+//     third field else the group's looptime. A loop of 0 (explicit "looptime =
+//     0", or 0 as the third field) disables the controller; no loop at all
+//     means a single window.
+//   - An element starts with its own "velocity" and "sin.x"/"sin.y". A velset
+//     controller replaces the velocity, a veladd adds to it, a sinx or siny
+//     replaces the sine of its axis. A posset, posadd, velset or veladd
+//     that gives only x or only y changes only that axis (stage.go:1903-1910).
+//   - The state at tick T is the one after the T first ticks, with the
+//     controllers of tick T applied: a controller of tick T shows at T, the
+//     position it moves by its velocity shows from T+1. The offset is the
+//     position plus the sine of the current sine time. (The picture of Ikemen
+//     GO at its frame T shows the controllers of ticks up to T-1, so it equals
+//     this state except at the tick a controller fires: docs/api.md.)
 //   - Handled types: visible, enabled (also spelled "enable", as the vendored
 //     fixture does), posset, posadd, velset, veladd, anim, sinx, siny (see
-//     sineWave). A blank or missing value reads as 0, as in Ikemen GO
+//     sineFromCtrl). A blank or missing value reads as 0, as in Ikemen GO
 //     (stage.go:1031-1032, 1860-1877 @ 54d4148a). Anything else is ignored.
-func ResolveBGCtrlState(s Stage, tick int) []BGLayerState {
-	states := make([]BGLayerState, len(s.Elements))
-	if tick < 0 {
-		tick = 0
-	}
+//
+// shortcut: an anim controller whose action the stage does not declare still
+// restarts the animation here, where Ikemen GO changes nothing (changeAnim,
+// stage.go:536-541); positionlink is not modelled either. Upgrade if a real
+// stage needs either.
+//
+// A simulation costs one pass over the controllers and the elements per tick
+// it advances; StateAt on a later tick continues from where it stood, and on
+// an earlier tick starts again from tick 0.
+type BGCtrlSimulation struct {
+	initial  []bgElementRun
+	ctrls    []bgCtrlRun
+	elements []bgElementRun
+	scratch  []bgElementRun
+	names    []string
+	tick     int
+}
+
+// bgElementRun is what the controllers and the movement change in one
+// element, Ikemen GO's backGround fields and bgAction (stage.go:30-70).
+type bgElementRun struct {
+	visible, enabled bool
+	animAction       int
+	animElapsed      int
+	pos, vel         [2]float64
+	radius           [2]float64
+	sineLoop         [2]int
+	sineTime         [2]int
+}
+
+// bgCtrlRun is one controller read once: its window, its targets and its
+// values.
+type bgCtrlRun struct {
+	typ     string
+	window  ctrlWindow
+	targets []int
+	value   int
+	axis    [2]float64
+	hasAxis [2]bool
+	sine    sineWave
+}
+
+// NewBGCtrlSimulation prepares the simulation of s, at tick 0. It keeps no
+// reference to s.
+func NewBGCtrlSimulation(s Stage) *BGCtrlSimulation {
+	sim := &BGCtrlSimulation{names: make([]string, len(s.Elements))}
 	for i, el := range s.Elements {
-		st := BGLayerState{Name: el.Name, Visible: true, Enabled: true, AnimAction: -1}
-		// The element's own velocity and sine are there from the first tick.
-		dx, dy := el.VelocityX*float64(tick), el.VelocityY*float64(tick)
-		sines := ownSines(el, tick)
-		for _, g := range s.BGCtrlDefs {
-			eff := resolveGroup(&st, g, el.ID, tick)
-			dx += eff.dx
-			dy += eff.dy
-			// The most recently fired wave wins across groups, file order
-			// breaking same-tick ties (bgCtrlAction, stage.go:1829-1856).
-			for axis, w := range eff.sines {
-				if w.set && (!sines[axis].set || w.elapsed <= sines[axis].elapsed) {
-					sines[axis] = w
-				}
-			}
+		sim.names[i] = el.Name
+		sim.initial = append(sim.initial, newElementRun(el))
+	}
+	for _, g := range s.BGCtrlDefs {
+		for _, c := range g.Controllers {
+			sim.ctrls = append(sim.ctrls, newCtrlRun(s.Elements, g, c))
 		}
-		// Velocity displacement and the sine ride on top of the folded base
-		// position.
-		st.OffsetX = finite(st.OffsetX + dx + sines[axisX].offset())
-		st.OffsetY = finite(st.OffsetY + dy + sines[axisY].offset())
-		states[i] = st
+	}
+	sim.elements = make([]bgElementRun, len(sim.initial))
+	sim.scratch = make([]bgElementRun, len(sim.initial))
+	sim.rewind()
+	return sim
+}
+
+// rewind puts the simulation back at tick 0.
+func (sim *BGCtrlSimulation) rewind() {
+	copy(sim.elements, sim.initial)
+	sim.tick = 0
+}
+
+// StateAt returns the state of every element at tick, in element order. A
+// negative tick counts as 0 and a tick past maxBGCtrlTick as maxBGCtrlTick.
+func (sim *BGCtrlSimulation) StateAt(tick int) []BGLayerState {
+	tick = min(max(tick, 0), maxBGCtrlTick)
+	if tick < sim.tick {
+		sim.rewind()
+	}
+	for sim.tick < tick {
+		sim.step()
+	}
+	copy(sim.scratch, sim.elements)
+	sim.runControllers(sim.scratch, tick)
+	states := make([]BGLayerState, len(sim.scratch))
+	for i := range sim.scratch {
+		states[i] = sim.scratch[i].state(sim.names[i])
 	}
 	return states
 }
 
-// ownSines is the sine movement the element's own "sin.x" and "sin.y" give at
-// the tick, which a controller's later sine replaces (stage.go:40-61, 504-526).
-// The phase is in degrees, the start time the fraction of the loop it makes.
-func ownSines(el BGElement, tick int) [2]sineWave {
-	var waves [2]sineWave
+// step runs one tick: the controllers, then the movement of every element.
+func (sim *BGCtrlSimulation) step() {
+	sim.runControllers(sim.elements, sim.tick)
+	for i := range sim.elements {
+		sim.elements[i].move()
+	}
+	sim.tick++
+}
+
+// runControllers applies, in order, the controllers active at tick to the
+// elements they target.
+func (sim *BGCtrlSimulation) runControllers(elements []bgElementRun, tick int) {
+	for i := range sim.ctrls {
+		c := &sim.ctrls[i]
+		if !c.window.activeAt(tick) {
+			continue
+		}
+		for _, target := range c.targets {
+			elements[target].apply(c)
+		}
+	}
+}
+
+// newElementRun is an element's state before the first tick: its own
+// velocity, and its own sine from "sin.x" and "sin.y" (stage.go:480-505), the
+// start time being the phase in degrees as a fraction of the loop.
+func newElementRun(el BGElement) bgElementRun {
+	run := bgElementRun{visible: true, enabled: true, animAction: -1}
+	run.vel = [2]float64{el.VelocityX, el.VelocityY}
 	for axis, sine := range []*BGSine{el.SinX, el.SinY} {
 		if sine == nil || sine.LoopTime <= 0 {
 			continue
@@ -98,9 +204,109 @@ func ownSines(el BGElement, tick int) [2]sineWave {
 		if start < 0 {
 			start += sine.LoopTime
 		}
-		waves[axis] = sineWave{set: true, amp: sine.Radius, period: sine.LoopTime, start: start, elapsed: tick}
+		run.radius[axis] = sine.Radius
+		run.sineLoop[axis] = sine.LoopTime
+		run.sineTime[axis] = start
 	}
-	return waves
+	return run
+}
+
+// newCtrlRun reads controller c of group g once, with the indexes of the
+// elements it targets.
+func newCtrlRun(elements []BGElement, g BGCtrlDef, c BGCtrl) bgCtrlRun {
+	run := bgCtrlRun{typ: c.Type, window: bgCtrlWindow(c, g.loopTime())}
+	for i, el := range elements {
+		if ctrlTargets(g, c, el.ID) {
+			run.targets = append(run.targets, i)
+		}
+	}
+	switch c.Type {
+	case "visible", "enabled", "enable", "anim":
+		run.value = ctrlParamInt(c, "value")
+	case "posset", "posadd", "velset", "veladd":
+		run.axis[axisX], run.hasAxis[axisX] = ctrlParamAxis(c, "x")
+		run.axis[axisY], run.hasAxis[axisY] = ctrlParamAxis(c, "y")
+	case "sinx", "siny":
+		run.sine = sineFromCtrl(c)
+	}
+	return run
+}
+
+// apply runs controller c on the element.
+func (e *bgElementRun) apply(c *bgCtrlRun) {
+	switch c.typ {
+	case "visible":
+		e.visible = c.value != 0
+	case "enabled", "enable":
+		e.enabled = c.value != 0
+	case "anim":
+		e.animAction = c.value
+		e.animElapsed = 0
+	case "posset":
+		e.eachAxis(c, func(axis int, v float64) { e.pos[axis] = v })
+	case "posadd":
+		e.eachAxis(c, func(axis int, v float64) { e.pos[axis] += v })
+	case "velset":
+		e.eachAxis(c, func(axis int, v float64) { e.vel[axis] = v })
+	case "veladd":
+		e.eachAxis(c, func(axis int, v float64) { e.vel[axis] += v })
+	case "sinx":
+		e.setSine(axisX, c.sine)
+	case "siny":
+		e.setSine(axisY, c.sine)
+	}
+}
+
+// eachAxis calls set for each axis the controller gives a value for.
+func (e *bgElementRun) eachAxis(c *bgCtrlRun, set func(axis int, v float64)) {
+	for axis := range c.axis {
+		if c.hasAxis[axis] {
+			set(axis, c.axis[axis])
+		}
+	}
+}
+
+// setSine replaces the sine of an axis with the controller's.
+func (e *bgElementRun) setSine(axis int, w sineWave) {
+	e.radius[axis] = w.amp
+	e.sineLoop[axis] = w.period
+	e.sineTime[axis] = w.start
+}
+
+// move is bgAction.action (stage.go:56-70) and the animation step of an
+// enabled element (stage.go:2085-2092): the position adds the velocity, and
+// the sine time and the animation advance only while the element is enabled.
+func (e *bgElementRun) move() {
+	for axis := range e.pos {
+		e.pos[axis] += e.vel[axis]
+		if e.sineLoop[axis] > 0 && e.enabled {
+			e.sineTime[axis]++
+			if e.sineTime[axis] >= e.sineLoop[axis] {
+				e.sineTime[axis] = 0
+			}
+		}
+	}
+	if e.enabled {
+		e.animElapsed++
+	}
+}
+
+// offset is the position plus the sine, on one axis.
+func (e *bgElementRun) offset(axis int) float64 {
+	sine := 0.0
+	if e.sineLoop[axis] > 0 {
+		sine = e.radius[axis] * math.Sin(2*math.Pi*float64(e.sineTime[axis])/float64(e.sineLoop[axis]))
+	}
+	return finite(e.pos[axis] + sine)
+}
+
+// state is the element's BGLayerState.
+func (e *bgElementRun) state(name string) BGLayerState {
+	return BGLayerState{
+		Name: name, Visible: e.visible, Enabled: e.enabled,
+		OffsetX: e.offset(axisX), OffsetY: e.offset(axisY),
+		AnimAction: e.animAction, AnimElapsed: e.animElapsed,
+	}
 }
 
 // finite clamps an overflowed offset to ±MaxFloat64 (NaN to 0), so the result
@@ -139,110 +345,32 @@ func ctrlTargets(g BGCtrlDef, c BGCtrl, elemID int) bool {
 	return false
 }
 
-// groupEffect is what one group adds to an element beyond the base state:
-// the velocity displacement and the sine waves in effect (set per axis).
-type groupEffect struct {
-	dx, dy float64
-	sines  [2]sineWave
-}
-
-// resolveGroup folds the controllers of g that target an element into st at
-// the tick and returns the group's remaining effect on the element.
-func resolveGroup(st *BGLayerState, g BGCtrlDef, elemID, tick int) groupEffect {
-	periodStart := groupPeriodStart(g.LoopTime, tick)
-	var targeted []BGCtrl
-	for _, c := range g.Controllers {
-		if ctrlTargets(g, c, elemID) {
-			targeted = append(targeted, c)
-		}
-	}
-	all := timedCtrls(targeted, g.LoopTime)
-	posStart := periodStart
-	fired := firedAt(all, tick, periodStart)
-	for _, f := range fired {
-		applyBGCtrl(st, f.c)
-		if f.c.Type == "posset" {
-			posStart = f.lastFired
-		}
-	}
-	var vel []timedCtrl
-	for _, tc := range all {
-		if tc.c.Type == "velset" || tc.c.Type == "veladd" {
-			vel = append(vel, tc)
-		}
-	}
-	// A posset restarts the position, so only the displacement since the
-	// latest posset counts.
-	dx, dy := velocityDisplacement(vel, posStart, tick, periodStart)
-	return groupEffect{dx: dx, dy: dy, sines: latestSines(fired, tick)}
-}
-
-// groupPeriodStart is the first tick of the group's current loop period; a
-// controller only counts as fired when it fired within that period. The
-// period restarts what the group did, as the controllers' effects are
-// re-applied after the loop (decision 012).
-func groupPeriodStart(groupLoop, tick int) int {
-	if groupLoop <= 0 {
-		return 0
-	}
-	return tick - tick%groupLoop
-}
-
 // ctrlWindow is a controller's activity window on the raw tick, as Ikemen GO
 // reads the "time" list "start, end, loop" (stage.go:971, 1701, 1704 @
 // 54d4148a): active on start <= tick and (tick-start) % loop <= end-start
 // (stage.go:1844); without a loop, on start <= tick <= end. loop is the third
-// field, else the group's looptime; 0 means no loop.
+// field, else the group's looptime, -1 when it has none; 0 never fires.
 type ctrlWindow struct {
 	start, end, loop int
 }
 
-// timedCtrl is a controller with its parsed window. lastFired is filled by
-// firedAt: the tick the controller last fired.
-type timedCtrl struct {
-	c         BGCtrl
-	w         ctrlWindow
-	lastFired int
-}
-
-// timedCtrls pairs each controller with its window.
-func timedCtrls(ctrls []BGCtrl, groupLoop int) []timedCtrl {
-	out := make([]timedCtrl, len(ctrls))
-	for i, c := range ctrls {
-		out[i] = timedCtrl{c: c, w: bgCtrlWindow(c, groupLoop)}
+// loopTime is the group's looptime as Ikemen GO holds it: -1 without the
+// key, 0 for an explicit 0.
+func (g BGCtrlDef) loopTime() int {
+	if g.LoopTime == 0 && !g.ZeroLoopTime {
+		return -1
 	}
-	return out
-}
-
-// firedAt returns the controllers that have fired within the group period
-// starting at periodStart, by the tick, each with lastFired set to when it last
-// fired, ordered oldest first (input order breaks ties). An effect stays
-// after the window ends because Ikemen GO writes state and never undoes it
-// (stage.go:1829-1850 @ 54d4148a).
-func firedAt(tcs []timedCtrl, tick, periodStart int) []timedCtrl {
-	var out []timedCtrl
-	for _, tc := range tcs {
-		last, ok := tc.w.lastFire(tick)
-		if ok && last >= periodStart {
-			tc.lastFired = last
-			out = append(out, tc)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].lastFired < out[j].lastFired })
-	return out
+	return g.LoopTime
 }
 
 // bgCtrlWindow reads c's timing: the start and end default to the single
 // Time (or the leading number of a "time" list) and the loop to groupLoop
 // (stage.go:969-971, 1701, 1704 @ 54d4148a); a non-empty "time" list
 // overrides them field by field, as readI32ForStage leaves a value alone for
-// an empty field (common.go:1159-1161). The end is clamped to the loop
+// an empty field (common.go:1159-1161). The end is clamped to a positive loop
 // (stage.go:1836-1837).
 func bgCtrlWindow(c BGCtrl, groupLoop int) ctrlWindow {
-	w := ctrlWindow{start: c.Time, end: c.Time}
-	if groupLoop > 0 {
-		w.loop = groupLoop
-	}
+	w := ctrlWindow{start: c.Time, end: c.Time, loop: groupLoop}
 	list := ctrlParam(c, "time")
 	readInts(list, &w.start)
 	w.end = w.start
@@ -253,25 +381,16 @@ func bgCtrlWindow(c BGCtrl, groupLoop int) ctrlWindow {
 	return w
 }
 
-// lastFire is the latest tick, at most tick, where the window is active, or
-// ok false when it never fires by then: a negative start, a start at or after
-// the loop, or an end before the start never fire (stage.go:1832, 1844).
-func (w ctrlWindow) lastFire(tick int) (last int, ok bool) {
-	if w.start < 0 || w.end < w.start || tick < w.start {
-		return 0, false
+// activeAt reports whether the controller runs at tick: never with a
+// negative start, or a start at or after a loop of 0 or more (stage.go:1832).
+func (w ctrlWindow) activeAt(tick int) bool {
+	if w.start < 0 || (w.loop >= 0 && w.start >= w.loop) || tick < w.start {
+		return false
 	}
-	if w.loop <= 0 {
-		return min(tick, w.end), true
+	if w.loop > 0 {
+		return (tick-w.start)%w.loop <= w.end-w.start
 	}
-	if w.start >= w.loop {
-		return 0, false
-	}
-	length := w.end - w.start
-	since := tick - w.start
-	if since%w.loop <= length {
-		return tick, true
-	}
-	return tick - since%w.loop + length, true
+	return tick <= w.end
 }
 
 // ctrlParam returns the value of the first entry of c's Params named key,
@@ -286,14 +405,6 @@ func ctrlParam(c BGCtrl, key string) string {
 	return ""
 }
 
-// ctrlParamFloat reads key's value as a float (ReadF32); 0 when it is absent
-// or blank.
-func ctrlParamFloat(c BGCtrl, key string) float64 {
-	var f float64
-	readFloats(ctrlParam(c, key), &f)
-	return f
-}
-
 // ctrlParamInt reads key's value as readI32ForStage reads its first piece
 // (stage.go:1032 @ 54d4148a); 0 when it is absent or blank.
 func ctrlParamInt(c BGCtrl, key string) int {
@@ -302,150 +413,30 @@ func ctrlParamInt(c BGCtrl, key string) int {
 	return n
 }
 
-// applyBGCtrl folds controller c, known to be in effect, into st. Types
-// without a base-state effect (velset, veladd, unknown) are ignored.
-func applyBGCtrl(st *BGLayerState, c BGCtrl) {
-	switch c.Type {
-	case "visible":
-		st.Visible = ctrlParamInt(c, "value") != 0
-	case "enabled", "enable":
-		st.Enabled = ctrlParamInt(c, "value") != 0
-	case "anim":
-		st.AnimAction = ctrlParamInt(c, "value")
-	case "posset":
-		x := ctrlParamFloat(c, "x")
-		y := ctrlParamFloat(c, "y")
-		st.OffsetX, st.OffsetY = x, y
-	case "posadd":
-		x := ctrlParamFloat(c, "x")
-		y := ctrlParamFloat(c, "y")
-		st.OffsetX += x
-		st.OffsetY += y
-	}
+// ctrlParamAxis reads key's value as readF32ForStage reads x and y of a
+// posset, posadd, velset or veladd (stage.go:1005-1007, common.go:1192-1209);
+// ok is false when it gives no number (absent or blank), and the axis is then
+// left alone (xEnable, yEnable).
+func ctrlParamAxis(c BGCtrl, key string) (v float64, ok bool) {
+	v = math.NaN()
+	readFloatsForStage(ctrlParam(c, key), &v)
+	return v, !math.IsNaN(v)
 }
 
-// velocityDisplacement integrates the velset/veladd controllers vel of one
-// group over the ticks from..tick-1: the sum over u of the velocity at tick
-// u, itself folded from the controllers fired by u in chronological order
-// (velset replaces, veladd adds). It is computed in closed form per
-// constant-velocity segment. from and tick lie in the group period starting
-// at periodStart.
-// shortcut: segment count grows with tick/loop for a looped velocity time
-// list, upgrade to a period reduction if huge ticks without a group
-// looptime matter.
-func velocityDisplacement(vel []timedCtrl, from, tick, periodStart int) (dx, dy float64) {
-	bounds := velBoundaries(vel, from, tick)
-	for i := 0; i+1 < len(bounds); i++ {
-		vx, vy := velocityAt(vel, bounds[i], periodStart)
-		n := float64(bounds[i+1] - bounds[i])
-		dx += vx * n
-		dy += vy * n
-	}
-	return dx, dy
-}
-
-// velBoundaries returns the sorted ticks in [from, t] where the velocity can
-// change: from, t, and every window start and window end + 1 (the end is
-// inclusive) strictly between them, for each loop period of the window.
-func velBoundaries(vel []timedCtrl, from, t int) []int {
-	if from >= t {
-		return nil
-	}
-	set := map[int]bool{from: true, t: true}
-	add := func(p int) {
-		if p > from && p < t {
-			set[p] = true
-		}
-	}
-	for _, v := range vel {
-		w := v.w
-		if w.start < 0 || w.end < w.start {
-			continue
-		}
-		if w.loop <= 0 {
-			add(w.start)
-			add(w.end + 1)
-			continue
-		}
-		first := 0
-		if from > w.start {
-			first = (from - w.start) / w.loop
-		}
-		for k := first; w.start+k*w.loop < t; k++ {
-			add(w.start + k*w.loop)
-			add(w.end + k*w.loop + 1)
-		}
-	}
-	bounds := make([]int, 0, len(set))
-	for p := range set {
-		bounds = append(bounds, p)
-	}
-	sort.Ints(bounds)
-	return bounds
-}
-
-// velocityAt folds the velocity controllers fired by tick u within the group
-// period starting at periodStart.
-func velocityAt(vel []timedCtrl, u, periodStart int) (vx, vy float64) {
-	for _, f := range firedAt(vel, u, periodStart) {
-		x := ctrlParamFloat(f.c, "x")
-		y := ctrlParamFloat(f.c, "y")
-		if f.c.Type == "velset" {
-			vx, vy = x, y
-		} else {
-			vx += x
-			vy += y
-		}
-	}
-	return vx, vy
-}
-
-// Axes of a sine wave: sinx moves X, siny moves Y.
+// Axes of an offset: sinx moves X, siny moves Y.
 const (
 	axisX = 0
 	axisY = 1
 )
 
-// sineWave is the sine offset a sinx/siny controller gives one axis of an
-// element, following Ikemen GO (stage.go:40-70 bgAction.action, 1971-1991
-// BT_SinX/BT_SinY): the controller sets sintime to start and the element's
-// next action computes amp*sin(2*pi*sintime/period), then increments
-// sintime modulo the period. elapsed counts the ticks since the last tick
-// the controller was active, so sintime = (start + elapsed) mod period.
-// shortcut: Ikemen GO freezes sintime while the element is disabled
-// (bga.action(b.enabled)); not modelled, upgrade if a stage disables an
-// element mid-sine. positionlink is not modelled either.
+// sineWave is the sine a sinx/siny controller gives one axis (stage.go:
+// 1971-1991 BT_SinX/BT_SinY): the controller sets the radius, the loop and
+// the sine time to start, and the element's movement then computes
+// amp*sin(2*pi*time/period) and advances the time modulo the period.
 type sineWave struct {
-	set     bool
-	amp     float64
-	period  int
-	start   int
-	elapsed int
-}
-
-// offset is the wave's value; 0 for an unset wave or a period <= 0.
-func (w sineWave) offset() float64 {
-	if !w.set || w.period <= 0 {
-		return 0
-	}
-	sintime := (w.start + w.elapsed) % w.period
-	return w.amp * math.Sin(2*math.Pi*float64(sintime)/float64(w.period))
-}
-
-// latestSines returns, per axis (axisX = sinx, axisY = siny), the wave of the
-// controller that fired last: fired is firedAt's result, oldest first, so a
-// later entry replaces an earlier one on the same axis.
-func latestSines(fired []timedCtrl, tick int) [2]sineWave {
-	var waves [2]sineWave
-	for _, f := range fired {
-		switch f.c.Type {
-		case "sinx":
-			waves[axisX] = sineFromCtrl(f.c, tick-f.lastFired)
-		case "siny":
-			waves[axisY] = sineFromCtrl(f.c, tick-f.lastFired)
-		}
-	}
-	return waves
+	amp    float64
+	period int
+	start  int
 }
 
 // sineFromCtrl reads a sinx/siny "value = amplitude, period, timeoffset"
@@ -453,13 +444,13 @@ func latestSines(fired []timedCtrl, tick int) [2]sineWave {
 // time offset are leniently read integers; the period is forced to 0 when the
 // integer part of the amplitude is 0. The start time is the fractional part
 // of timeoffset/period times the period, shifted into [0, period).
-func sineFromCtrl(c BGCtrl, elapsed int) sineWave {
+func sineFromCtrl(c BGCtrl) sineWave {
 	var amp float64
 	var v [3]int
 	value := ctrlParam(c, "value")
 	readFloats(value, &amp)
 	readIntsForStage(value, &v[0], &v[1], &v[2])
-	w := sineWave{set: true, elapsed: elapsed, amp: amp}
+	w := sineWave{amp: amp}
 	if v[0] == 0 {
 		return w
 	}

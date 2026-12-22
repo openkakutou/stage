@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Background controllers accumulate and keep their state as Ikemen GO
@@ -15,6 +15,9 @@ Found while framing item 033 (2026-12-21).
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO compatibility; Ikemen GO is the reference.
 
 ## Acceptance Criteria
-- [ ] `posadd` and `veladd` add on every active tick, as in Ikemen GO (cited)
-- [ ] The state carries over the group loop wrap as in Ikemen GO, and EXShadowPokemonGym matches Ikemen GO after tick 201
-- [ ] An explicit `looptime = 0` disables the controller, while an absent looptime still means no loop
+- [x] `posadd` and `veladd` add on every active tick, as in Ikemen GO (cited)
+- [x] The state carries over the group loop wrap as in Ikemen GO, and EXShadowPokemonGym matches Ikemen GO after tick 201
+- [x] An explicit `looptime = 0` disables the controller, while an absent looptime still means no loop
+
+## Result
+The controllers are played tick by tick (decision 018): accumulation, state kept across the loop, `looptime = 0`. Compared with the real program on stages derived from EXShadowPokemonGym and Training, before, after one loop and after four. On EXShadowPokemonGym itself the layers concerned change no pixel, and no stage of the collection uses the other cases.

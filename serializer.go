@@ -88,7 +88,7 @@ func Serialize(w io.Writer, s Stage) error {
 // name when empty) followed by its controllers as "[BGCtrl <n>]", n being
 // the controller's 1-based index in its group (Parse ignores the name).
 // ctrlID is omitted when empty, looptime and time when zero, matching Parse's absent
-// default; Params follow in order.
+// default, except a looptime written as 0 when ZeroLoopTime says so; Params follow in order.
 func writeBGCtrlDefs(w io.Writer, defs []BGCtrlDef) error {
 	var b strings.Builder
 	for _, def := range defs {
@@ -98,6 +98,9 @@ func writeBGCtrlDefs(w io.Writer, defs []BGCtrlDef) error {
 		}
 		b.WriteString("]\n")
 		writeBGCtrlIDs(&b, def.CtrlIDs)
+		if def.ZeroLoopTime && def.LoopTime == 0 {
+			b.WriteString("looptime = 0\n")
+		}
 		writeBGCtrlInt(&b, "looptime", def.LoopTime)
 		b.WriteString("\n")
 		for i, c := range def.Controllers {

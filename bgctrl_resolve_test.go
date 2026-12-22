@@ -75,11 +75,13 @@ func TestSerializeDef_RealStageWithBGIDs_ByteExactWhenUnchanged(t *testing.T) {
 
 func TestResolveBGCtrlState_LoopingVisibleToggle(t *testing.T) {
 	s := parseTargetingFixture(t)
-	// Sky is id 1; Blink hides it for t in [30,120) of a 120-tick loop.
+	// Sky is id 1; Blink hides it at tick 30 and again every 120 ticks. Nothing
+	// shows it again: the state stays over the wrap of the 120-tick loop
+	// (stage.go:1829-1850 @ 54d4148a).
 	cases := []struct {
 		tick    int
 		visible bool
-	}{{0, true}, {29, true}, {30, false}, {119, false}, {120, true}, {130, true}, {150, false}, {239, false}}
+	}{{0, true}, {29, true}, {30, false}, {119, false}, {120, false}, {130, false}, {150, false}, {239, false}}
 	for _, c := range cases {
 		got := ResolveBGCtrlState(s, c.tick)[0].Visible
 		if got != c.visible {
@@ -106,11 +108,12 @@ func TestResolveBGCtrlState_ReturnsOneStatePerElementWithName(t *testing.T) {
 
 func TestResolveBGCtrlState_ZeroIDControllerTargetsAllElements(t *testing.T) {
 	s := parseTargetingFixture(t)
-	// Again (enabled=0 at t>=5 of loop 240) has no id anywhere: hits all four.
+	// Again (enabled=0 at tick 5, every 240) has no id anywhere: hits all four,
+	// and stays in effect over the wrap.
 	for _, tc := range []struct {
 		tick    int
 		enabled bool
-	}{{4, true}, {5, false}, {244, true}, {245, false}} {
+	}{{4, true}, {5, false}, {244, false}, {245, false}} {
 		for i, st := range ResolveBGCtrlState(s, tc.tick) {
 			if st.Enabled != tc.enabled {
 				t.Errorf("tick %d layer %d: Enabled = %v, want %v", tc.tick, i, st.Enabled, tc.enabled)
@@ -146,7 +149,12 @@ func TestResolveBGCtrlState_PositionVelocityAndGroupIDInheritance(t *testing.T) 
 	s := parseTargetingFixture(t)
 	// Neon (id 2). Hand-derived: posset (5,-3) from t>=10; velset (2,1) from
 	// 20, veladd (+1,0) from 40, so velocity (3,1) from 40. Nudge (+10,0) in
-	// group Tail (ctrlID inherited, no loop) from tick>=15.
+	// group Tail (ctrlID inherited, no loop) from tick>=15. The group of the
+	// first four repeats every 240 ticks without rebuilding anything: by 240 the
+	// position is 5+10 + 20*2 + 200*3 = 655 on X and -3 + 20 + 200 = 217 on Y;
+	// the posset of tick 250 restarts it at (5,-3), the velocity stays (3,1)
+	// until the velset of 260, (2,1), and the veladd of 280, (3,1) again: at
+	// tick 300, (5,-3) + 10*(3,1) + 20*(2,1) + 20*(3,1) = (135,47).
 	cases := []struct {
 		tick int
 		x, y float64
@@ -159,8 +167,8 @@ func TestResolveBGCtrlState_PositionVelocityAndGroupIDInheritance(t *testing.T) 
 		{30, 5 + 20 + 10, -3 + 10, -1},          // 10 ticks at (2,1)
 		{49, 5 + 40 + 27 + 10, -3 + 20 + 9, -1}, // 20*(2,1) + 9*(3,1)
 		{50, 5 + 40 + 30 + 10, -3 + 20 + 10, 11},
-		{240, 10, 0, -1},                          // loop 240 restarts; Tail has no loop and keeps Nudge
-		{300, 5 + 40 + 60 + 10, -3 + 20 + 20, 11}, // t=60: 20*(2,1) + 20*(3,1)
+		{240, 655, 217, 11},
+		{300, 135, 47, 11},
 	}
 	for _, c := range cases {
 		got := ResolveBGCtrlState(s, c.tick)[1]
@@ -171,16 +179,15 @@ func TestResolveBGCtrlState_PositionVelocityAndGroupIDInheritance(t *testing.T) 
 }
 
 // Free hides itself on "time = 100,110" in a group of looptime 240. The end is
-// inclusive (stage.go:1844 @ 54d4148a: (tick-start)%loop <= end-start), the
-// effect stays after the window (state is written, never undone,
-// stage.go:1829-1850) until the group period ends at 240, and the window is
-// anchored at its start on the raw tick: it fires again at 340 (stage.go:1844).
-func TestResolveBGCtrlState_TimeListEndIsInclusiveAndEffectStaysInGroupPeriod(t *testing.T) {
+// inclusive (stage.go:1844 @ 54d4148a: (tick-start)%loop <= end-start) and the
+// effect stays after the window and after the wrap of the group (state is
+// written, never undone, stage.go:1829-1850): hidden from 100 on.
+func TestResolveBGCtrlState_TimeListEndIsInclusiveAndEffectStaysAfterTheWindowAndTheWrap(t *testing.T) {
 	s := parseTargetingFixture(t)
 	for _, c := range []struct {
 		tick    int
 		visible bool
-	}{{99, true}, {100, false}, {110, false}, {111, false}, {239, false}, {240, true}, {339, true}, {340, false}, {350, false}} {
+	}{{99, true}, {100, false}, {110, false}, {111, false}, {239, false}, {240, false}, {339, false}, {340, false}, {350, false}} {
 		if got := ResolveBGCtrlState(s, c.tick)[2].Visible; got != c.visible {
 			t.Errorf("tick %d: Free.Visible = %v, want %v", c.tick, got, c.visible)
 		}
@@ -212,7 +219,7 @@ func TestResolveBGCtrlState_BlankValueAppliesZeroAndUnknownTypeIsIgnored(t *test
 	// (v[0] stays 0, stage.go:1031-1032, 1860-1877 @ 54d4148a). Unknown (type
 	// wobble, value 0, targets all) is ignored: nothing else touches Plain.
 	got := ResolveBGCtrlState(s, 4)[3]
-	want := BGLayerState{Name: "Plain", Visible: false, Enabled: true, AnimAction: -1}
+	want := BGLayerState{Name: "Plain", Visible: false, Enabled: true, AnimAction: -1, AnimElapsed: 4}
 	if got != want {
 		t.Errorf("Plain = %+v, want %+v", got, want)
 	}
@@ -231,21 +238,13 @@ func TestResolveBGCtrlState_NegativeTickIsTreatedAsZero(t *testing.T) {
 	}
 }
 
-func TestResolveBGCtrlState_HugeTickWrapsLikeItsRemainder(t *testing.T) {
-	s := parseTargetingFixture(t)
-	got := ResolveBGCtrlState(s, 240*1000000+50)[1]
-	if got.OffsetX != 85 || got.OffsetY != 27 || got.AnimAction != 11 {
-		t.Errorf("Neon = %+v, want offset (85,27) anim 11", got)
-	}
-}
-
 func TestResolveBGCtrlState_GroupWithoutControllersChangesNothing(t *testing.T) {
 	s := Stage{
 		Elements:   []BGElement{{Name: "e", ID: 7}},
 		BGCtrlDefs: []BGCtrlDef{{Name: "Empty", CtrlIDs: []int{7}, LoopTime: 5}},
 	}
 	got := ResolveBGCtrlState(s, 3)
-	want := BGLayerState{Name: "e", Visible: true, Enabled: true, AnimAction: -1}
+	want := BGLayerState{Name: "e", Visible: true, Enabled: true, AnimAction: -1, AnimElapsed: 3}
 	if len(got) != 1 || got[0] != want {
 		t.Errorf("got %+v, want [%+v]", got, want)
 	}
@@ -379,7 +378,7 @@ func TestResolveBGCtrlState_SameTimeControllersFallBackToFileOrder(t *testing.T)
 
 // "2,,10" has end = start = 2 and loop 10, so it fires at 2, 12, 22...
 // (stage.go:969-971, 1844 @ 54d4148a).
-func TestResolveBGCtrlState_LoopedWindowCountsAsFiringAtItsCurrentPeriod(t *testing.T) {
+func TestResolveBGCtrlState_LoopedWindowFiresAgainEveryLoop(t *testing.T) {
 	s := ctrlStage(
 		BGCtrl{Type: "visible", Time: 3, Params: params("value", "0")},
 		BGCtrl{Type: "visible", Params: params("time", "2,,10", "value", "1")},
@@ -425,17 +424,17 @@ func TestResolveBGCtrlState_VelocityTimeListLoopRepeatsWindow(t *testing.T) {
 	}
 }
 
-// In a group with a looptime, the rebuild period restarts at 20: the velset
-// "time = 2,4,10" (window 2..4 every 10 ticks, stage.go:1844 @ 54d4148a) fires
-// again at 22, so at tick 25 the velocity 3 applied on ticks 22, 23 and 24 only
-// (nothing from period ticks 20 and 21): 9.
-func TestResolveBGCtrlState_VelocityTimeListInSecondGroupPeriod(t *testing.T) {
+// In a group with a looptime, the velocity set by the velset "time = 2,4,10"
+// (window 2..4 every 10 ticks, stage.go:1844 @ 54d4148a) is not forgotten when
+// the group wraps at 20: it moves the element on every tick from 2, so 3 * 23
+// = 69 at tick 25.
+func TestResolveBGCtrlState_VelocityTimeListKeepsTheVelocityOverTheGroupWrap(t *testing.T) {
 	s := Stage{Elements: []BGElement{{Name: "e"}}, BGCtrlDefs: []BGCtrlDef{{
 		LoopTime:    20,
 		Controllers: []BGCtrl{{Type: "velset", Params: params("time", "2,4,10", "x", "3")}},
 	}}}
-	if got := ResolveBGCtrlState(s, 25)[0].OffsetX; got != 9 {
-		t.Errorf("tick 25: OffsetX = %v, want 9", got)
+	if got := ResolveBGCtrlState(s, 25)[0].OffsetX; got != 69 {
+		t.Errorf("tick 25: OffsetX = %v, want 69", got)
 	}
 }
 
@@ -577,10 +576,12 @@ func TestResolveBGCtrlState_RealVisibleStage_HidesEachIDInTurnAndWrapsAtLoopTime
 		{0, 1, true}, {3, 1, true}, {4, 1, false}, {5, 2, true}, {7, 2, true}, {8, 2, false},
 		{100, 25, false}, {99, 25, true}, {100, 26, true}, {195, 49, true}, {196, 49, false}, {199, 50, true},
 		{200, 50, false}, {200, 1, false},
-		// 201 wraps to group tick 0: everything visible again.
-		{201, 1, true}, {201, 50, true}, {204, 1, true}, {205, 1, false}, {206, 2, true},
-		// 603 = 3*201: group tick 0; 803 = 3*201+200: group tick 200.
-		{603, 50, true}, {803, 50, false}, {803, 49, false},
+		// 201 wraps to group tick 0: id 1 is shown again by its own controller,
+		// the others keep the state they were in (stage.go:1829-1850 @ 54d4148a).
+		{201, 1, true}, {201, 50, false}, {204, 1, true}, {205, 1, false}, {206, 2, true}, {204, 2, false},
+		// 603 = 3*201: group tick 0, id 50 was hidden at 602; 803 = 3*201+200:
+		// group tick 200.
+		{603, 50, false}, {803, 50, false}, {803, 49, false},
 	}
 	for _, c := range cases {
 		got := ResolveBGCtrlState(s, c.tick)[byID[c.id]]
@@ -592,16 +593,18 @@ func TestResolveBGCtrlState_RealVisibleStage_HidesEachIDInTurnAndWrapsAtLoopTime
 
 func TestResolveBGCtrlState_RealVisibleStage_HiddenCountAndUntargetedElements(t *testing.T) {
 	s, _ := parseRealVisibleStage(t)
-	// At group tick 100 ids 1..25 are hidden (4N <= 100); ids 26..50 and
-	// every element without an id (not targeted by any group) stay visible.
+	// At group tick 100 of the second period ids 1..25 are hidden again (4N <=
+	// 100) and id 26 has just been shown; ids 27..50 are still hidden since the
+	// first period, which nothing rebuilt: 25 + 24 = 49. Every element without
+	// an id (not targeted by any group) stays visible.
 	hidden := 0
 	for _, st := range ResolveBGCtrlState(s, 100+201) {
 		if !st.Visible {
 			hidden++
 		}
 	}
-	if hidden != 25 {
-		t.Errorf("hidden at tick 301 = %d, want 25", hidden)
+	if hidden != 49 {
+		t.Errorf("hidden at tick 301 = %d, want 49", hidden)
 	}
 	for i, st := range ResolveBGCtrlState(s, 150) {
 		if s.Elements[i].ID == 0 && (!st.Visible || !st.Enabled || st.AnimAction != -1 || st.OffsetX != 0 || st.OffsetY != 0) {
@@ -822,7 +825,7 @@ func TestResolveBGCtrlState_RealCtrlIDListStage_ShakesOnlyListedElements(t *test
 				want = c.want
 			}
 			wantX := s.Elements[i].VelocityX * float64(c.tick)
-			if math.Abs(st.OffsetY-want) > 1e-6 || st.OffsetX != wantX {
+			if math.Abs(st.OffsetY-want) > 1e-6 || math.Abs(st.OffsetX-wantX) > 1e-9 {
 				t.Errorf("tick %d, element %q (id %d): offset = (%v, %v), want (%v, %v)",
 					c.tick, st.Name, s.Elements[i].ID, st.OffsetX, st.OffsetY, wantX, want)
 			}
@@ -1001,17 +1004,18 @@ func TestResolveBGCtrlState_EmptyEnd_FiresAtStartAndStays(t *testing.T) {
 
 // A controller loop of 30 in a group of looptime 100 is anchored at the
 // start on the raw tick (stage.go:1844 @ 54d4148a): "time = 0,0,30" fires at
-// 120 and 150 (not at 100+30k within the group tick only), so a "visible = 1"
-// at tick 110 is overridden by the hide at 120 and at 150.
+// 120 and 150 (not at 100+30k within the group tick only), so the "visible =
+// 1" that fires at 10, 110 and 210 shows the element at 110 and the hide of
+// 120 and 150 overrides it.
 func TestResolveBGCtrlState_ControllerLoopInGroupLoop_AnchoredOnRawTick(t *testing.T) {
 	s := Stage{
 		Elements: []BGElement{{Name: "e"}},
 		BGCtrlDefs: []BGCtrlDef{{LoopTime: 100, Controllers: []BGCtrl{
 			{Type: "visible", Params: params("time", "0,0,30", "value", "0")},
-			{Type: "visible", Time: 110, Params: params("value", "1")},
+			{Type: "visible", Time: 10, Params: params("value", "1")},
 		}}},
 	}
-	for tick, want := range map[int]bool{110: true, 119: true, 120: false, 149: false, 150: false, 199: false} {
+	for tick, want := range map[int]bool{10: true, 29: true, 30: false, 110: true, 119: true, 120: false, 149: false, 150: false, 199: false, 210: true} {
 		if got := ResolveBGCtrlState(s, tick)[0].Visible; got != want {
 			t.Errorf("tick %d: Visible = %v, want %v", tick, got, want)
 		}
@@ -1024,4 +1028,254 @@ func TestResolveBGCtrlState_SinX_EmptyEndAndLoopRestartsOnlyAtStart(t *testing.T
 	c := BGCtrl{Type: "sinx", Params: params("time", "5,,", "value", "8,40,0")}
 	wantOffsets(t, sinStage(0, c), 0, 15, 8, 0) // e = 10: 8*sin(pi/2)
 	wantOffsets(t, sinStage(0, c), 0, 25, 0, 0) // e = 20: sin(pi)
+}
+
+// offsetAt resolves the one element of s at tick.
+func offsetAt(s Stage, tick int) (x, y float64) {
+	st := ResolveBGCtrlState(s, tick)[0]
+	return st.OffsetX, st.OffsetY
+}
+
+// A controller that gives one axis changes only that axis: the other one is
+// not read, so it stays as it was (stage.go:1903-1910, 1993-2000 @ 54d4148a).
+func TestResolveBGCtrlState_SingleAxisController_ChangesOnlyThatAxis(t *testing.T) {
+	// velocity (2,3) from tick 0; the controller under test fires at tick 5.
+	base := BGCtrl{Type: "velset", Time: 0, Params: params("x", "2", "y", "3")}
+	posBase := BGCtrl{Type: "posset", Time: 0, Params: params("x", "10", "y", "20")}
+	for _, c := range []struct {
+		name         string
+		setup, probe BGCtrl
+		tick         int
+		wantX, wantY float64
+	}{
+		// ticks 0..4 at (2,3): pos (10,15); posset y=100 at 5 leaves X at 10.
+		{"posset only y", base, BGCtrl{Type: "posset", Time: 5, Params: params("y", "100")}, 5, 10, 100},
+		// posset x=100 at 5 leaves Y at 15.
+		{"posset only x", base, BGCtrl{Type: "posset", Time: 5, Params: params("x", "100")}, 5, 100, 15},
+		// posadd only y: +1000 once on Y.
+		{"posadd only y", base, BGCtrl{Type: "posadd", Time: 5, Params: params("y", "1000")}, 5, 10, 1015},
+		{"posadd only x", base, BGCtrl{Type: "posadd", Time: 5, Params: params("x", "1000")}, 5, 1010, 15},
+		// velset only y=10 at 5: X keeps 2/tick, Y goes 3 -> 10. Ticks 5..7: X 10+6, Y 15+30.
+		{"velset only y", base, BGCtrl{Type: "velset", Time: 5, Params: params("y", "10")}, 8, 16, 45},
+		{"velset only x", base, BGCtrl{Type: "velset", Time: 5, Params: params("x", "10")}, 8, 40, 24},
+		// veladd only y=1 at 5: Y 3 -> 4. Ticks 5..7: X 10+6, Y 15+12.
+		{"veladd only y", base, BGCtrl{Type: "veladd", Time: 5, Params: params("y", "1")}, 8, 16, 27},
+		{"veladd only x", base, BGCtrl{Type: "veladd", Time: 5, Params: params("x", "1")}, 8, 19, 24},
+	} {
+		s := ctrlStage(c.setup, c.probe)
+		if x, y := offsetAt(s, c.tick); x != c.wantX || y != c.wantY {
+			t.Errorf("%s: offset at tick %d = (%v, %v), want (%v, %v)", c.name, c.tick, x, y, c.wantX, c.wantY)
+		}
+	}
+	// A single-axis posset does not restart the velocity count of the other axis.
+	s := ctrlStage(posBase, BGCtrl{Type: "velset", Time: 0, Params: params("x", "1", "y", "1")}, BGCtrl{Type: "posset", Time: 4, Params: params("y", "50")})
+	if x, y := offsetAt(s, 6); x != 16 || y != 52 {
+		t.Errorf("offset at tick 6 = (%v, %v), want (16, 52)", x, y)
+	}
+}
+
+func TestResolveBGCtrlState_BlankAxis_IsNotRead(t *testing.T) {
+	s := ctrlStage(
+		BGCtrl{Type: "posset", Time: 0, Params: params("x", "7", "y", "9")},
+		BGCtrl{Type: "posset", Time: 1, Params: params("x", "", "y", "2")},
+	)
+	if x, y := offsetAt(s, 3); x != 7 || y != 2 {
+		t.Errorf("offset = (%v, %v), want (7, 2): a blank x leaves X alone", x, y)
+	}
+}
+
+// posadd and veladd add on every tick their window is active (runBgCtrl runs
+// once per tick, stage.go:1829-1850 @ 54d4148a).
+func TestResolveBGCtrlState_PosAdd_AddsOnEveryActiveTick(t *testing.T) {
+	s := ctrlStage(BGCtrl{Type: "posadd", Params: params("time", "3,6", "x", "2")})
+	for _, c := range []struct {
+		tick int
+		want float64
+	}{{2, 0}, {3, 2}, {5, 6}, {6, 8}, {10, 8}} {
+		if x, _ := offsetAt(s, c.tick); x != c.want {
+			t.Errorf("tick %d: OffsetX = %v, want %v", c.tick, x, c.want)
+		}
+	}
+}
+
+func TestResolveBGCtrlState_VelAdd_AddsOnEveryActiveTick(t *testing.T) {
+	// The velocity is 1, 2, 3, 4 after ticks 0, 1, 2, 3 and stays 4.
+	s := ctrlStage(BGCtrl{Type: "veladd", Params: params("time", "0,3", "x", "1")})
+	for _, c := range []struct {
+		tick int
+		want float64
+	}{{1, 1}, {2, 3}, {4, 10}, {6, 18}} {
+		if x, _ := offsetAt(s, c.tick); x != c.want {
+			t.Errorf("tick %d: OffsetX = %v, want %v", c.tick, x, c.want)
+		}
+	}
+}
+
+// The state is kept over the group's wrap: the controller fires again at
+// 10 and 20 and adds each time (stage.go:1829-1850 @ 54d4148a).
+func TestResolveBGCtrlState_GroupLoopWrap_KeepsTheState(t *testing.T) {
+	s := Stage{
+		Elements: []BGElement{{Name: "e"}},
+		BGCtrlDefs: []BGCtrlDef{{LoopTime: 10, Controllers: []BGCtrl{
+			{Type: "posadd", Time: 0, Params: params("x", "1")},
+			{Type: "visible", Time: 4, Params: params("value", "0")},
+		}}},
+	}
+	if x, _ := offsetAt(s, 25); x != 3 {
+		t.Errorf("OffsetX at tick 25 = %v, want 3 (fired at 0, 10, 20)", x)
+	}
+	// Hidden from 4 and nothing shows it again: the wrap does not rebuild the defaults.
+	if ResolveBGCtrlState(s, 12)[0].Visible {
+		t.Error("the element must stay hidden after the wrap")
+	}
+}
+
+// An own velocity is the starting velocity, which velset replaces and veladd
+// adds to (bgAction.vel, stage.go:40-61, 503-526 @ 54d4148a).
+func TestResolveBGCtrlState_VelSetReplacesTheOwnVelocity(t *testing.T) {
+	s := ctrlStage(BGCtrl{Type: "velset", Time: 4, Params: params("x", "1")})
+	s.Elements[0].VelocityX = 3
+	// ticks 0..3 at 3, then 1: at tick 10, 12 + 6.
+	if x, _ := offsetAt(s, 10); x != 18 {
+		t.Errorf("OffsetX = %v, want 18", x)
+	}
+}
+
+func TestResolveBGCtrlState_VelAddAddsToTheOwnVelocity(t *testing.T) {
+	s := ctrlStage(BGCtrl{Type: "veladd", Time: 4, Params: params("y", "1")})
+	s.Elements[0].VelocityY = 3
+	// ticks 0..3 at 3, then 4: at tick 10, 12 + 24.
+	if _, y := offsetAt(s, 10); y != 36 {
+		t.Errorf("OffsetY = %v, want 36", y)
+	}
+}
+
+func TestResolveBGCtrlState_ExplicitZeroLoopTime_DisablesTheGroup(t *testing.T) {
+	ctrls := []BGCtrl{{Type: "visible", Time: 0, Params: params("value", "0")}}
+	explicit := Stage{Elements: []BGElement{{Name: "e"}}, BGCtrlDefs: []BGCtrlDef{{ZeroLoopTime: true, Controllers: ctrls}}}
+	if !ResolveBGCtrlState(explicit, 50)[0].Visible {
+		t.Error("looptime = 0: the controller must never fire")
+	}
+	absent := Stage{Elements: []BGElement{{Name: "e"}}, BGCtrlDefs: []BGCtrlDef{{Controllers: ctrls}}}
+	if ResolveBGCtrlState(absent, 50)[0].Visible {
+		t.Error("no looptime: the controller must fire and stay")
+	}
+}
+
+func TestResolveBGCtrlState_ZeroThirdTimeField_DisablesTheController(t *testing.T) {
+	s := Stage{
+		Elements: []BGElement{{Name: "e"}},
+		BGCtrlDefs: []BGCtrlDef{{LoopTime: 100, Controllers: []BGCtrl{
+			{Type: "visible", Params: params("time", "5,5,0", "value", "0")},
+		}}},
+	}
+	if !ResolveBGCtrlState(s, 50)[0].Visible {
+		t.Error("time = 5,5,0: the controller must never fire")
+	}
+	s.BGCtrlDefs[0].Controllers[0].Params = params("time", "5,5", "value", "0")
+	if ResolveBGCtrlState(s, 50)[0].Visible {
+		t.Error("time = 5,5 in a group of 100: the controller must fire")
+	}
+}
+
+// The animation restarts on every tick an anim controller is in effect and
+// plays on after it (changeAnim, stage.go:536-565 @ 54d4148a).
+func TestResolveBGCtrlState_AnimController_RestartsTheAnimationEveryActiveTick(t *testing.T) {
+	s := ctrlStage(BGCtrl{Type: "anim", Params: params("time", "5,8", "value", "3")})
+	for _, c := range []struct {
+		tick   int
+		action int
+		want   int
+	}{{4, -1, 4}, {5, 3, 0}, {8, 3, 0}, {9, 3, 1}, {12, 3, 4}} {
+		st := ResolveBGCtrlState(s, c.tick)[0]
+		if st.AnimAction != c.action || st.AnimElapsed != c.want {
+			t.Errorf("tick %d: action %d elapsed %d, want action %d elapsed %d", c.tick, st.AnimAction, st.AnimElapsed, c.action, c.want)
+		}
+	}
+}
+
+// Ikemen GO steps the animation of an enabled element only (stage.go:2085-2092).
+func TestResolveBGCtrlState_DisabledElement_FreezesItsAnimation(t *testing.T) {
+	s := ctrlStage(
+		BGCtrl{Type: "enabled", Time: 2, Params: params("value", "0")},
+		BGCtrl{Type: "enabled", Time: 6, Params: params("value", "1")},
+	)
+	for _, c := range []struct{ tick, want int }{{2, 2}, {5, 2}, {6, 2}, {7, 3}, {10, 6}} {
+		if got := ResolveBGCtrlState(s, c.tick)[0].AnimElapsed; got != c.want {
+			t.Errorf("tick %d: AnimElapsed = %d, want %d", c.tick, got, c.want)
+		}
+	}
+}
+
+// The sine time stops while the element is disabled (bga.action(b.enabled),
+// stage.go:2083): radius 10, period 8, so the wave is 10*sin(2*pi*time/8).
+func TestResolveBGCtrlState_DisabledElement_FreezesItsSine(t *testing.T) {
+	s := ctrlStage(
+		BGCtrl{Type: "enabled", Time: 2, Params: params("value", "0")},
+		BGCtrl{Type: "enabled", Time: 6, Params: params("value", "1")},
+	)
+	s.Elements[0].SinX = &BGSine{Radius: 10, LoopTime: 8}
+	// time 2 at tick 2 (frozen to tick 6), time 3 at tick 7.
+	for _, c := range []struct {
+		tick int
+		want float64
+	}{{2, 10}, {6, 10}, {7, 10 * math.Sqrt2 / 2}} {
+		if got, _ := offsetAt(s, c.tick); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("tick %d: OffsetX = %v, want %v", c.tick, got, c.want)
+		}
+	}
+}
+
+func TestBGCtrlSimulation_StateAt_MatchesAFreshResolveWhateverTheOrderOfTheTicks(t *testing.T) {
+	s := Stage{
+		Elements: []BGElement{{Name: "e"}},
+		BGCtrlDefs: []BGCtrlDef{{LoopTime: 10, Controllers: []BGCtrl{
+			{Type: "posadd", Time: 0, Params: params("x", "1")},
+			{Type: "veladd", Params: params("time", "2,3", "y", "1")},
+		}}},
+	}
+	sim := NewBGCtrlSimulation(s)
+	for _, tick := range []int{3, 4, 5, 25, 25, 7, 0, 31} {
+		got := sim.StateAt(tick)[0]
+		want := ResolveBGCtrlState(s, tick)[0]
+		if got != want {
+			t.Errorf("tick %d: simulation %+v, fresh %+v", tick, got, want)
+		}
+	}
+	// Pinned by hand: posadd fires at 0, 10, 20; veladd adds 1 to the
+	// velocity at 2, 3, 12, 13, 22, 23, so the Y velocity is 1 on tick 2, 2 on
+	// ticks 3..11, 3 on 12, 4 on 13..21, 5 on 22 and 6 on 23, 24: 75 at tick 25.
+	if got := sim.StateAt(25)[0]; got.OffsetX != 3 || got.OffsetY != 75 {
+		t.Errorf("offset at tick 25 = (%v, %v), want (3, 75)", got.OffsetX, got.OffsetY)
+	}
+}
+
+func TestResolveBGCtrlState_HugeTick_ReturnsQuicklyAtTheLastSimulatedTick(t *testing.T) {
+	s := ctrlStage(BGCtrl{Type: "posadd", Params: params("time", "0,10", "x", "1")})
+	got, _ := offsetAt(s, math.MaxInt)
+	if got != 11 {
+		t.Errorf("OffsetX = %v, want 11", got)
+	}
+}
+
+func TestBGCtrlSimulation_StateAt_ReturnsASliceTheNextCallLeavesAlone(t *testing.T) {
+	s := ctrlStage(BGCtrl{Type: "posadd", Params: params("time", "0,9", "x", "1")})
+	sim := NewBGCtrlSimulation(s)
+	first := sim.StateAt(5)
+	sim.StateAt(8)
+	if first[0].OffsetX != 6 {
+		t.Errorf("the slice of tick 5 now says OffsetX %v, want 6", first[0].OffsetX)
+	}
+}
+
+func TestNewBGCtrlSimulation_KeepsNoReferenceToTheStage(t *testing.T) {
+	s := ctrlStage(BGCtrl{Type: "posadd", Params: params("time", "0,9", "x", "1")})
+	s.Elements[0].VelocityX = 2
+	sim := NewBGCtrlSimulation(s)
+	s.Elements[0].VelocityX = 100
+	s.BGCtrlDefs[0].Controllers[0].Params[1].Value = "1000"
+	// the posadd of ticks 0..4 adds 5, and 4 ticks have moved it at velocity 2.
+	if got := sim.StateAt(4)[0].OffsetX; got != 13 {
+		t.Errorf("OffsetX at tick 4 = %v, want 13", got)
+	}
 }
