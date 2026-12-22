@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: []
 ---
 # Vertical camera follow keys
@@ -11,5 +11,5 @@ The library does not read `[Camera]` `verticalfollow` and `floortension`, the tw
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Both keys are read as Ikemen GO reads them, defaults included, and exposed to Go and WASM users
-- [ ] A stage saved keeps both, an unedited one byte for byte; a stage that has neither key does not gain one that changes its behaviour
+- [x] Both keys are read as Ikemen GO reads them, defaults included, and exposed to Go and WASM users
+- [x] A stage saved keeps both, an unedited one byte for byte; a stage that has neither key does not gain one that changes its behaviour
