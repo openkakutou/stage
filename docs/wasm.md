@@ -20,7 +20,7 @@ never touch it.
 
 ## JS API
 
-The module registers a single global on `js.Global()` with eleven functions.
+The module registers a single global on `js.Global()` with thirteen functions.
 
 Every function returns its own documented shape and never throws: an internal
 panic is recovered at this boundary and comes back as that shape's `error`,
@@ -205,6 +205,45 @@ const placements = JSON.parse(r.placementsJSON);
 OpenKakutouStage.closeStage(handle);
 ```
 
+### A whole tick of an opened stage in one call
+
+```js
+globalThis.OpenKakutouStage.setStageSprites(handle, table) // { error }
+globalThis.OpenKakutouStage.drawStage(handle, requestJSON)  // { layersJSON, error }
+```
+
+A preview that opened a stage needs no other call per tick. Once after
+`openStage`, `setStageSprites` gives the sprite sheet's table: an `Int32Array` of
+6 integers per sprite, `group, image, width, height, axisX, axisY` (the
+`loadSpriteSheet` metadata); a second call replaces the table. Then
+`drawStage(handle, requestJSON)` takes `{ tick, camera, view }` (as
+`placeBGElementsOf`) and returns `{ layersJSON, error }`: `layersJSON` is the JSON
+text of the array of layers to draw, back to front (a stable sort on `layerNo`,
+elements in file order within a layer), each
+`{ index, group, image, placeholder, placement, blend }`:
+
+- `index` is the element's index in the stage; `group`, `image` name the sprite
+  to take from the sheet (decode its pixels once, by this key);
+- `placement` is `placeBGElements`' placement of that layer, `blend` is
+  `resolveBGBlends`' `{ mode, src, dst, masked }`;
+- `placeholder` is true when the table lacks the sprite: draw a 32 by 32 box at
+  `placement`.
+
+Layers that draw nothing are left out: hidden or disabled by a controller, a
+blank sprite or frame, an anim element whose action the stage lacks, a window off
+the view, an element of another type. The sprite, the frame (offset and flips)
+and the blend come from the Go functions the game uses (`ResolveBGAnimFrame`,
+`ResolveBGBlend`, `ResolveBGCtrlState` played by the handle's simulation,
+`PlaceBGElements`). It differs from a viewer that draws a placeholder for an anim
+element without its action: here that element shows nothing, as in the game.
+CPU time of one call in Node, median of 5 runs of 300 consecutive ticks, with a
+load of 9 to 20 on 8 cores (no quiet machine): `drawStage` 2.0 ms on Otherworldly
+Forest and 1.1 ms on EXShadowPokemonGym, against 25 and 136 ms for the four
+calls it replaces (`resolveBGCtrlState`, `resolveAnimationFrames`,
+`resolveBGBlends`, `placeBGElementsOf`). `error` is set (`layersJSON` null) for
+a handle that is not open, unparsable JSON or a wrong argument count. Without `setStageSprites` every layer is a
+placeholder.
+
 ### Resolving layer transparency
 
 ```js
@@ -379,7 +418,7 @@ for (const result of results) {
 `cmd/wasm/smoke.mjs` is a Node.js harness that loads a built module the
 same way a browser would (via `wasm_exec.js`) and exercises both the
 nominal path and error paths for `load`, `save`, `resolveAnimationFrames`,
-`resolveSprites`, `resolveBGBlends`, `placeBGElements`, `openStage`, `placeBGElementsOf`, `closeStage` and `resolveBGCtrlState`, and an internal panic's error — the closest thing to `go test` this file has, since
+`resolveSprites`, `resolveBGBlends`, `placeBGElements`, `openStage`, `placeBGElementsOf`, `setStageSprites`, `drawStage`, `closeStage` and `resolveBGCtrlState`, and an internal panic's error — the closest thing to `go test` this file has, since
 `syscall/js` code cannot run under the plain Go toolchain:
 
 ```sh

@@ -377,6 +377,38 @@ assert(typeof closeType.error === "string", "closeStage a handle that is not an 
 const closeArgs = globalThis.OpenKakutouStage.closeStage();
 assert(typeof closeArgs.error === "string", "closeStage missing argument reports error");
 
+// --- setStageSprites and drawStage: a whole tick of an opened stage in one call ---
+const drawStageDef = {
+	...placeStage,
+	elements: [
+		{ ...placeStage.elements[0], name: "front", layerNo: 1, sprite: { group: 0, image: 1 } },
+		{ ...placeStage.elements[0], name: "back", sprite: { group: 0, image: 0 } },
+		{ ...placeStage.elements[0], name: "fire", type: "anim", actionNumber: 5 },
+	],
+	animations: { 5: { frames: [{ sprite: { group: 1, image: 0 }, time: 10 }, { sprite: { group: 1, image: 1 }, time: -1, flipH: true }], loopStart: 0 } },
+};
+const drawHandle = globalThis.OpenKakutouStage.openStage(JSON.stringify(drawStageDef)).handle;
+const sheetTable = new Int32Array([0, 0, 100, 50, 50, 30, 0, 1, 40, 40, 0, 0, 1, 0, 10, 10, 0, 0, 1, 1, 20, 10, 0, 0]);
+assert(globalThis.OpenKakutouStage.setStageSprites(drawHandle, sheetTable).error === null, "setStageSprites reports no error");
+const drawRequest = (tick) => JSON.stringify({ tick, camera: { x: 0, y: 0, zoom: 1 }, view: { width: 320, height: 240 } });
+const layersAt = (tick) => JSON.parse(globalThis.OpenKakutouStage.drawStage(drawHandle, drawRequest(tick)).layersJSON ?? "null");
+const layers0 = layersAt(0);
+assert(JSON.stringify(layers0?.map((l) => l.index)) === "[1,2,0]", `drawStage gives the layers back to front (got: ${JSON.stringify(layers0?.map((l) => l.index))})`);
+assert(layers0[0].group === 0 && layers0[0].image === 0 && layers0[0].placeholder === false && layers0[0].placement.x === 120 && layers0[0].placement.y === -10, `drawStage: back is sprite 0,0 at 120,-10 (got: ${JSON.stringify(layers0[0])})`);
+assert(layers0[0].blend.mode === "none" && layers0[0].blend.src === 255, "drawStage: a layer carries its blend");
+assert(layers0[1].group === 1 && layers0[1].image === 0, "drawStage: the animated layer shows its first frame at tick 0");
+const layers10 = layersAt(10);
+assert(layers10[1].image === 1 && layers10[1].placement.width === -20, `drawStage: the animated layer is on its mirrored second frame at tick 10 (got: ${JSON.stringify(layers10[1])})`);
+assert(globalThis.OpenKakutouStage.setStageSprites(drawHandle, sheetTable.slice(0, 6)).error === null && layersAt(0).every((l) => l.index === 1 || l.placeholder === true), "setStageSprites replaces the table: a sprite it lacks is a placeholder");
+const drawBadHandle = globalThis.OpenKakutouStage.drawStage(9999, drawRequest(0));
+assert(drawBadHandle.layersJSON === null && /unknown handle/.test(drawBadHandle.error), "drawStage on an unknown handle reports it");
+assert(globalThis.OpenKakutouStage.drawStage(drawHandle, "not json").layersJSON === null, "drawStage malformed JSON reports error");
+assert(typeof globalThis.OpenKakutouStage.drawStage().error === "string", "drawStage missing argument reports error");
+assert(/unknown handle/.test(globalThis.OpenKakutouStage.setStageSprites(9999, sheetTable).error ?? ""), "setStageSprites on an unknown handle reports it");
+assert(typeof globalThis.OpenKakutouStage.setStageSprites(drawHandle, new Int32Array(5)).error === "string", "setStageSprites a table of half a sprite reports error");
+assert(typeof globalThis.OpenKakutouStage.setStageSprites(drawHandle, [0, 0, 1, 1, 0, 0]).error === "string", "setStageSprites a table that is not an Int32Array reports error");
+assert(globalThis.OpenKakutouStage.closeStage(drawHandle).error === null, "closeStage frees the drawStage stage");
+
 // --- resolveSprites: batched sprite pixel resolution (item 010) ---
 // v1-basic.sff carries exactly one real sprite, at (group 0, image 0) —
 // copied from character's own cmd/wasm/testdata, the same tiny real-file

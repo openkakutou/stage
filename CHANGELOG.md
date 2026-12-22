@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-22
+
+### Added
+- The web build gives all a preview draws at a tick in one call: `setStageSprites` receives the sprite sheet's table once, then `drawStage` answers the layers in order, each with its sprite, its place and its blend. 1 to 2 ms on the two heaviest stages of the real collection, against 25 to 136 for the calls it replaces, on a loaded machine.
+
 ## [0.29.0] - 2026-12-22
 
 ### Added
@@ -265,7 +270,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/openkakutou/stage/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/openkakutou/stage/compare/v0.28.1...v0.29.0
 [0.28.1]: https://github.com/openkakutou/stage/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/openkakutou/stage/compare/v0.27.0...v0.28.0

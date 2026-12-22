@@ -47,6 +47,8 @@ func main() {
 		"placeBGElements":        exported("placeBGElements", func(err error) any { return placeBGElementsResult(nil, err) }, placeBGElements),
 		"openStage":              exported("openStage", func(err error) any { return openStageResult(0, err) }, openStage),
 		"placeBGElementsOf":      exported("placeBGElementsOf", func(err error) any { return placementsJSONResult(nil, err) }, placeBGElementsOf),
+		"setStageSprites":        exported("setStageSprites", func(err error) any { return closeStageResult(err) }, setStageSprites),
+		"drawStage":              exported("drawStage", func(err error) any { return layersJSONResult(nil, err) }, drawStage),
 		"closeStage":             exported("closeStage", func(err error) any { return closeStageResult(err) }, closeStage),
 	}))
 
@@ -609,27 +611,38 @@ func placeBGElementsOf(this js.Value, args []js.Value) any {
 // spritesFromJS reads the sprites of an Int32Array of spriteFields integers
 // each.
 func spritesFromJS(v js.Value) ([]stage.BGSprite, error) {
+	ints, err := int32sFromJS(v, spriteFields)
+	if err != nil {
+		return nil, err
+	}
+	sprites := make([]stage.BGSprite, len(ints)/spriteFields)
+	for i := range sprites {
+		n := ints[i*spriteFields : (i+1)*spriteFields]
+		sprites[i] = stage.BGSprite{
+			Width: n[0], Height: n[1], AxisX: n[2], AxisY: n[3],
+			OffsetX: n[4], OffsetY: n[5], FlipH: n[6] != 0, FlipV: n[7] != 0,
+		}
+	}
+	return sprites, nil
+}
+
+// int32sFromJS reads an Int32Array whose length is a multiple of perItem.
+func int32sFromJS(v js.Value, perItem int) ([]int, error) {
 	if !v.InstanceOf(js.Global().Get("Int32Array")) {
 		return nil, fmt.Errorf("expected an Int32Array, got %v", v.Type())
 	}
 	count := v.Get("length").Int()
-	if count%spriteFields != 0 {
-		return nil, fmt.Errorf("expected %d integers per sprite, got a length of %d", spriteFields, count)
+	if count%perItem != 0 {
+		return nil, fmt.Errorf("expected %d integers per item, got a length of %d", perItem, count)
 	}
 	raw := make([]byte, 4*count)
 	bytesView := js.Global().Get("Uint8Array").New(v.Get("buffer"), v.Get("byteOffset"), v.Get("byteLength"))
 	js.CopyBytesToGo(raw, bytesView)
-	sprites := make([]stage.BGSprite, count/spriteFields)
-	for i := range sprites {
-		first := i * spriteFields
-		sprites[i] = stage.BGSprite{
-			Width: int32At(raw, first), Height: int32At(raw, first+1),
-			AxisX: int32At(raw, first+2), AxisY: int32At(raw, first+3),
-			OffsetX: int32At(raw, first+4), OffsetY: int32At(raw, first+5),
-			FlipH: int32At(raw, first+6) != 0, FlipV: int32At(raw, first+7) != 0,
-		}
+	ints := make([]int, count)
+	for i := range ints {
+		ints[i] = int32At(raw, i)
 	}
-	return sprites, nil
+	return ints, nil
 }
 
 // int32At reads the index-th little-endian int32 of raw, as a typed array of
@@ -683,4 +696,76 @@ func handleFromJS(v js.Value) (int, error) {
 		return 0, fmt.Errorf("expected an integer, got %v", f)
 	}
 	return int(f), nil
+}
+
+// sheetFields is the number of integers one sprite of the sheet's table takes
+// in the Int32Array setStageSprites reads: group, image, width, height, axisX,
+// axisY.
+const sheetFields = 6
+
+// setStageSprites is OpenKakutouStage.setStageSprites(handle, table) as seen
+// from JS: table is an Int32Array of sheetFields integers per sprite of the
+// stage's sprite sheet (group, image, width, height, axisX, axisY; the
+// loadSpriteSheet metadata), given once after openStage and replacing any table
+// given before. Returns { error }: null, or the reason (a handle that is not
+// open, a table that is not an Int32Array of whole sprites, a wrong argument
+// count). Never throws.
+func setStageSprites(this js.Value, args []js.Value) any {
+	if len(args) != 2 {
+		return closeStageResult(fmt.Errorf("OpenKakutouStage.setStageSprites: expected 2 arguments (handle, table), got %d", len(args)))
+	}
+	handle, err := handleFromJS(args[0])
+	if err != nil {
+		return closeStageResult(fmt.Errorf("OpenKakutouStage.setStageSprites: handle: %w", err))
+	}
+	ints, err := int32sFromJS(args[1], sheetFields)
+	if err != nil {
+		return closeStageResult(fmt.Errorf("OpenKakutouStage.setStageSprites: table: %w", err))
+	}
+	table := make([]placer.SheetSprite, len(ints)/sheetFields)
+	for i := range table {
+		n := ints[i*sheetFields : (i+1)*sheetFields]
+		table[i] = placer.SheetSprite{Group: n[0], Image: n[1], Width: n[2], Height: n[3], AxisX: n[4], AxisY: n[5]}
+	}
+	if err := opened.SetSprites(handle, table); err != nil {
+		return closeStageResult(fmt.Errorf("OpenKakutouStage.setStageSprites: %w", err))
+	}
+	return closeStageResult(nil)
+}
+
+// drawStage is OpenKakutouStage.drawStage(handle, requestJSON) as seen from JS:
+// requestJSON is a JSON { tick, camera, view } object. It returns { layersJSON,
+// error }: layersJSON is the JSON text of the array of placer.Layer, every layer
+// to draw at the tick, back to front: { index, group, image, placeholder,
+// placement, blend }; error is set (layersJSON null) for a handle that is not
+// open, unparsable JSON or a wrong argument count. Never throws.
+func drawStage(this js.Value, args []js.Value) any {
+	if len(args) != 2 {
+		return layersJSONResult(nil, fmt.Errorf("OpenKakutouStage.drawStage: expected 2 arguments (handle, requestJSON), got %d", len(args)))
+	}
+	handle, err := handleFromJS(args[0])
+	if err != nil {
+		return layersJSONResult(nil, fmt.Errorf("OpenKakutouStage.drawStage: handle: %w", err))
+	}
+	var req placeOpenedRequest
+	if err := json.Unmarshal([]byte(args[1].String()), &req); err != nil {
+		return layersJSONResult(nil, fmt.Errorf("OpenKakutouStage.drawStage: requestJSON: %w", err))
+	}
+	layers, err := opened.Draw(handle, req.Tick, req.Camera, req.View)
+	if err != nil {
+		return layersJSONResult(nil, fmt.Errorf("OpenKakutouStage.drawStage: %w", err))
+	}
+	data, err := json.Marshal(layers)
+	if err != nil {
+		return layersJSONResult(nil, fmt.Errorf("OpenKakutouStage.drawStage: encoding layers: %w", err))
+	}
+	return layersJSONResult(data, nil)
+}
+
+// layersJSONResult builds drawStage's { layersJSON, error } return shape.
+func layersJSONResult(layersJSON []byte, err error) map[string]any {
+	if err != nil {
+		return map[string]any{"layersJSON": nil, "error": err.Error()}
+	}
+	return map[string]any{"layersJSON": string(layersJSON), "error": nil}
 }
