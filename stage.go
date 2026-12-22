@@ -75,6 +75,13 @@ type Stage struct {
 	// PlayerStarts holds where the fighters start a round and how they face
 	// (.def [PlayerInfo] "partnerspacing", "p1startx" and the like).
 	PlayerStarts PlayerStarts `json:"playerStarts"`
+	// Shadow is what "[Shadow]" says of the fighters' shadows, Ikemen GO's
+	// defaults when the section or a key is absent.
+	Shadow FighterImage `json:"shadow"`
+	// Reflection is what "[Reflection]" says of the fighters' reflections,
+	// Ikemen GO's defaults when the section or a key is absent: with the
+	// default intensity of 0 there is none.
+	Reflection Reflection `json:"reflection"`
 }
 
 // RoundDef is one "round<N>def" key of a stage's "[Info]" section: the stage

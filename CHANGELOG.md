@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-22
+
+### Added
+- A stage's shadow and reflection settings (`[Shadow]`, `[Reflection]`) are read with Ikemen GO's defaults, and saved: colour, intensity, size, fade, offset, window, shear and the others. All 58 stage files of the real collection have a shadow section, 55 a reflection one.
+
 ## [0.31.0] - 2026-12-22
 
 ### Added
@@ -282,7 +287,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/openkakutou/stage/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/openkakutou/stage/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/openkakutou/stage/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/openkakutou/stage/compare/v0.28.1...v0.29.0

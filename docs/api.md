@@ -109,6 +109,8 @@ engines accept both.
   selects another value than the default. `ResolveCameraZoom` returns the
   settings in effect. `Stage.PlayerStarts` reads the `[PlayerInfo]` start keys
   with Ikemen GO's defaults applied (see `docs/data-model.md`).
+  `Stage.Shadow` and `Stage.Reflection` read `[Shadow]` and `[Reflection]`
+  the same way (see "`Shadow` and `Reflection`" in `docs/data-model.md`).
 - A `[StageInfo]` section present but omitting `xscale`/`yscale` defaults
   `BGdef.XScale`/`YScale` to `1` (no scaling), matching MUGEN/Ikemen GO's
   own default — a file with no `[StageInfo]` section at all leaves them at
@@ -184,6 +186,11 @@ reads back into an equivalent `Stage`.
   `BGdef.VerticalFollow` is non-nil (an explicit `0` is kept), and
   `floortension` only when non-zero, so a stage that had neither key does
   not gain one that changes its behaviour.
+- `[Shadow]` and `[Reflection]` are written after `[Bound]`, with the keys
+  whose value is not Ikemen GO's default only, and no section when there is
+  none. `SerializeDef` patches an edit confined to `Shadow` and `Reflection`
+  in place: a changed key on its own line, a missing key after the section's
+  last key, a missing section at the end of the file.
 - `[PlayerInfo]` start keys (`partnerspacing`, `pNstartx`, `pNstarty`,
   `pNfacing`) are written only when they differ from the default Ikemen GO
   derives, so a stage that gave none gains none. The zoom keys follow the

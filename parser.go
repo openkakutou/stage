@@ -43,8 +43,9 @@ var actionHeaderAttemptPattern = regexp.MustCompile(`(?i)^\[\s*begin(\s|\]|$)`)
 // item 009), one "[BGCtrlDef <name>]" section per background controller
 // group plus the "[BGCtrl <n>]" blocks following it (Stage.BGCtrlDefs,
 // matched case-insensitively, read-only; a "[BGCtrl]" before any
-// "[BGCtrlDef]" is ignored). Any other section — including "[Shadow]" and
-// "[Reflection]" — carries nothing this model represents, so
+// "[BGCtrlDef]" is ignored), "[Shadow]" and "[Reflection]" (Stage.Shadow and
+// Stage.Reflection, with Ikemen GO's defaults whether or not the sections
+// exist). Any other section carries nothing this model represents, so
 // its lines are skipped without validation, the same way def.Parse/
 // cns.Parse in the character repo skip unrecognized sections rather than
 // aborting the read. Within a recognized section, an unrecognized key is
@@ -105,6 +106,8 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 	stage.BGdef.Tension = 50
 	stage.PlayerStarts.PartnerSpacing = defaultPartnerSpacing
 	stage.PlayerStarts.Players[0].X, stage.PlayerStarts.Players[1].X = -70, 70
+	stage.Shadow = defaultShadow()
+	stage.Reflection = defaultReflection()
 	var startKeys playerStartKeys
 	var elements []BGElement
 	var current *BGElement
@@ -351,6 +354,10 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 			}
 		case "scaling":
 			parseScalingKey(&stage.Scaling, key, value)
+		case "shadow":
+			parseFighterImageKey(&stage.Shadow, key, value)
+		case "reflection":
+			parseReflectionKey(&stage.Reflection, key, value)
 		}
 		// Any other, unrecognized section carries nothing this model
 		// represents; its key=value lines are ignored.

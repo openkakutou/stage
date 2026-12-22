@@ -29,6 +29,8 @@ defines.
 | `StageBoundaries` | `StageBoundaries` | The x-range (and, for a model-based stage, z-range) characters are allowed to move within |
 | `Model` | `Model` | 3D model placement/lighting settings (Ikemen GO extension, zero-valued unless `BGdef.ModelFile` is set) |
 | `Scaling` | `Scaling` | 3D perspective-scaling settings (Ikemen GO extension, zero-valued unless `BGdef.ModelFile` is set) |
+| `Shadow` | `FighterImage` | The fighters' shadow (`[Shadow]`), Ikemen GO's defaults when absent |
+| `Reflection` | `Reflection` | The fighters' reflection (`[Reflection]`), Ikemen GO's defaults when absent |
 | `PlayerStartZ` | `PlayerStartZ` | Each player's starting depth (Z) position (Ikemen GO extension, zero-valued unless `BGdef.ModelFile` is set) |
 
 ## `BGdef`
@@ -98,6 +100,48 @@ localcoord width over 320 when it is not 320; a written value is not scaled.
 Players 3 and up take their defaults only when the file has a `[PlayerInfo]`
 section; without one they are `0`. `p9` to `p12` (attached characters) are not
 read. A start z is in `PlayerStartZ` as before.
+
+## `Shadow` and `Reflection`
+
+`Stage.Shadow` (`FighterImage`) and `Stage.Reflection` (`Reflection`, a
+`FighterImage` plus `LayerNo`) hold every key Ikemen GO reads in `[Shadow]` and
+`[Reflection]` (stage.go:1568-1651 @ 54d4148a), the default when the key, or
+the section, is absent. As everywhere, only the first section of a name and the
+first line of a key count. A key Ikemen GO does not read, such as MUGEN's
+`reflect` (documented but ignored, stage.go:1615), is ignored.
+
+| `.def` key | Field | Default: shadow / reflection | Notes |
+|---|---|---|---|
+| `intensity` | `Intensity` | 128 / 0 | Clamped to 0-255. A reflection of intensity 0 is not drawn |
+| `color` | `Color` (`R`,`G`,`B`) | 0,0,0 / 255,255,255 | Each channel clamped to 0-255; a value missing from the list is 0, not the default |
+| `layerno` | `LayerNo` (reflection only) | 0 | Clamped to -1..0: -1 draws before the fighters, 0 with the shadows |
+| `xscale`, `yscale` | `XScale`, `YScale` | 1, 0.4 / 1, 1 | A negative `yscale` flips the image |
+| `fade.range` | `FadeEnd`, `FadeBegin` | 0,0 | The first value is the end. Fighter heights (y, negative above the ground) in localcoord units; the image fades from `FadeBegin` to `FadeEnd`, only when `FadeBegin` > `FadeEnd` |
+| `xshear` | `XShear` | 0 | |
+| `angle`, `xangle`, `yangle` | `Angle`, `XAngle`, `YAngle` | 0 | Degrees |
+| `focallength` | `FocalLength` | 0 | 0 means the fighter's own |
+| `projection` | `Projection` | `orthographic` | `orthographic`, `perspective` or `perspective2`, any case; another word is ignored. `orthographic` also means the stage sets none |
+| `offset` | `OffsetX`, `OffsetY` | 0,0 | Localcoord units |
+| `window` | `Window` (x1, y1, x2, y2) | all 0 | Localcoord units from the fighter's place, y up; all 0 is no clipping |
+| `ydelta` | `YDelta` | 1 | 1 keeps the image at the fighter's height, 0 pins it to the ground |
+| `shader.name` | `Shader.Name` | empty | Lower case, as Ikemen GO keeps it |
+| `shader.param0` to `shader.param15` | `Shader.Params` | 0 | |
+| `shader.tex1.anim`, `shader.tex2.anim` | `Shader.Textures[n].Anim` | -1 | |
+| `shader.tex1.spr`, `shader.tex2.spr` | `Shader.Textures[n].Sprite` | -1,-1 | |
+
+Lists are read with Ikemen GO's stage reader: a blank value keeps the default,
+and the list stops after a piece followed by whitespace. Fighters can override
+most of these from their own code; the values here are the stage's.
+
+Not applied here: for a MUGEN 1.1 stage Ikemen GO draws the shadow black
+whatever `color` says (stage.go:1578-1581), which depends on `[Info]`
+`mugenversion`/`ikemenversion` and on the sprite sheet's version; `Color` is as
+written.
+
+Corpus (58 stage files of `ikemen-quick-versus`, files writing each key):
+`[Shadow]` 58, `[Reflection]` 55; `shadow.color` 58, `shadow.yscale` 58,
+`shadow.intensity` 55, `shadow.fade.range` 53, `shadow.reflect` 1 (ignored),
+`reflection.intensity` 55; no other key.
 
 ## `BGElement`
 

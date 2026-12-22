@@ -71,6 +71,10 @@ assert(stage?.bgDef?.zoomOutSpeed === null, `stage zoomOutSpeed is null, absent 
 assert(stage?.bgDef?.tensionVel === 2.5 && stage?.bgDef?.autoCenter === true, "stage tensionVel is 2.5 and autoCenter true");
 assert(stage?.playerStarts?.players?.[0]?.x === -90 && stage?.playerStarts?.players?.[1]?.x === 95, "stage player 1 and 2 start x are -90 and 95");
 assert(stage?.playerStarts?.players?.[2]?.x === -115 && stage?.playerStarts?.partnerSpacing === 25, "player 3 follows player 1 by the partner spacing (-115)");
+assert(stage?.shadow?.intensity === 90 && JSON.stringify(stage?.shadow?.color) === '{"r":10,"g":20,"b":30}', "stage shadow intensity is 90 and colour 10,20,30");
+assert(stage?.shadow?.fadeEnd === -400 && stage?.shadow?.fadeBegin === -100 && stage?.shadow?.projection === "perspective", "stage shadow fades from -100 to -400, perspective");
+assert(stage?.shadow?.yScale === 0.4 && stage?.shadow?.shader?.textures?.[0]?.anim === -1, "stage shadow yScale defaults to 0.4, shader texture anim to -1");
+assert(stage?.reflection?.intensity === 60 && stage?.reflection?.layerNo === -1 && stage?.reflection?.yScale === 1, "stage reflection intensity 60, layerNo -1, yScale defaults to 1");
 assert(Array.isArray(stage?.elements) && stage.elements.length === 3, "stage has 3 BG elements");
 assert(stage?.elements?.[1]?.type === "parallax", `second element is parallax (got: ${stage?.elements?.[1]?.type})`);
 assert(stage?.elements?.[2]?.type === "anim", `third element is anim (got: ${stage?.elements?.[2]?.type})`);

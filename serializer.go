@@ -73,6 +73,9 @@ func Serialize(w io.Writer, s Stage) error {
 	if err := writeBoundSection(w, s.StageBoundaries); err != nil {
 		return err
 	}
+	if err := writeImageSections(w, s); err != nil {
+		return err
+	}
 	for _, el := range s.Elements {
 		if err := writeBGElementSection(w, el); err != nil {
 			return err
@@ -861,4 +864,26 @@ func writeBGElementBlendKeys(w io.Writer, el BGElement) error {
 // when the exponent is negative and the number signed.
 func formatStageFloat(f float64) string {
 	return strconv.FormatFloat(f, 'f', -1, 64)
+}
+
+// writeImageSections writes "[Shadow]" and "[Reflection]" with the keys whose
+// value is not Ikemen GO's default, and no section when there is none, so a
+// stage that wrote neither gains neither.
+func writeImageSections(w io.Writer, s Stage) error {
+	for _, sec := range imageSections(s) {
+		keys := sec.differing()
+		if len(keys) == 0 {
+			continue
+		}
+		var b strings.Builder
+		b.WriteString("[" + sec.header + "]\n")
+		for _, k := range keys {
+			b.WriteString(k.key + " = " + k.value + "\n")
+		}
+		b.WriteString("\n")
+		if _, err := io.WriteString(w, b.String()); err != nil {
+			return fmt.Errorf("stage: writing [%s]: %w", sec.header, err)
+		}
+	}
+	return nil
 }

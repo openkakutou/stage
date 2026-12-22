@@ -63,6 +63,7 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 	trailingTextFiles := map[string]int{}
 	transCounts := map[string]int{}
 	var blendFailures []string
+	imageKeyCounts := map[string]int{}
 
 	for _, path := range files {
 		data, err := os.ReadFile(path)
@@ -81,6 +82,9 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 			continue
 		}
 		parsed++
+		for key := range imageSectionKeys(data) {
+			imageKeyCounts[key]++
+		}
 		for _, el := range s.Elements {
 			if el.Trans != nil {
 				transCounts[strings.ToLower(*el.Trans)]++
@@ -131,6 +135,8 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 		len(files), corpusDir, parsed, successRate, len(parseFailures), len(docFailures), len(serializeFailures))
 
 	t.Logf("corpus BGCtrl: %d BGCtrlDef groups, %d BGCtrl blocks, per type: %v", ctrlDefCount, ctrlCount, ctrlTypeCounts)
+
+	t.Logf("corpus [Shadow] and [Reflection] sections and keys, name -> file count: %s", formatCounts(imageKeyCounts))
 
 	t.Logf("corpus layers per trans word: %s", formatCounts(transCounts))
 
@@ -246,4 +252,35 @@ func freshSaveChangesModelStage(path string, s Stage) []string {
 		failures = append(failures, fmt.Sprintf("%s: a fresh save changes the 3D keys written: %+v, was %+v", path, again.Written3D, s.Written3D))
 	}
 	return failures
+}
+
+// imageSectionKeys returns the "[Shadow]" and "[Reflection]" sections of the
+// .def text in data, and their keys as "section.key", all lower case: the
+// first section of each name, as Parse reads it.
+func imageSectionKeys(data []byte) map[string]bool {
+	found := map[string]bool{}
+	seen := map[string]bool{}
+	section := ""
+	for _, line := range strings.Split(string(data), "\n") {
+		line = stripStageComment(line)
+		if strings.HasPrefix(line, "[") {
+			section = strings.ToLower(strings.TrimSpace(strings.Trim(line, "[]")))
+			if section != "shadow" && section != "reflection" {
+				section = ""
+				continue
+			}
+			if seen[section] {
+				section = ""
+				continue
+			}
+			seen[section] = true
+			found["["+section+"]"] = true
+			continue
+		}
+		key, _, ok := parseStageKeyValueLine(line)
+		if section != "" && ok {
+			found[section+"."+strings.ToLower(key)] = true
+		}
+	}
+	return found
 }

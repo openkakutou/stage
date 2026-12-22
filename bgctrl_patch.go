@@ -99,6 +99,9 @@ type lineEdits struct {
 	replace map[int]string // line index -> new value
 	remove  map[int]bool
 	after   map[int][]string // new "key = value" lines (no EOL) after a line
+	// text maps a line index to the exact value text written in place of the
+	// line's value, where replace's value is formatted by formatBGCtrlValue.
+	text map[int]string
 }
 
 func splitLines(s string) []string {
@@ -122,6 +125,11 @@ func lineEOL(line string) string {
 // replaceValue swaps the value of a "key = value ; comment" line, keeping
 // the key text, the spacing around the value, the comment and the EOL.
 func replaceValue(line, value string) string {
+	return replaceText(line, formatBGCtrlValue(value))
+}
+
+// replaceText is replaceValue for a value already in the text to be written.
+func replaceText(line, text string) string {
 	eol := lineEOL(line)
 	body := strings.TrimSuffix(line, eol)
 	comment := ""
@@ -137,7 +145,7 @@ func replaceValue(line, value string) string {
 		if comment != "" {
 			gap = " "
 		}
-		return name + " = " + formatBGCtrlValue(value) + gap + comment + eol
+		return name + " = " + text + gap + comment + eol
 	}
 	region := body[eq+1:]
 	trimmed := strings.TrimSpace(region)
@@ -149,7 +157,7 @@ func replaceValue(line, value string) string {
 	if lead == "" {
 		lead = " "
 	}
-	return body[:eq+1] + lead + formatBGCtrlValue(value) + trail + comment + eol
+	return body[:eq+1] + lead + text + trail + comment + eol
 }
 
 type kv struct{ key, value string }
@@ -210,6 +218,8 @@ func (e *lineEdits) apply(lines []string, crlf bool) string {
 		switch {
 		case e.remove[i]:
 			// line dropped
+		case hasReplacement(e.text, i):
+			b.WriteString(replaceText(line, e.text[i]))
 		case hasReplacement(e.replace, i):
 			b.WriteString(replaceValue(line, e.replace[i]))
 		default:
@@ -283,15 +293,20 @@ func patchBGCtrlDefs(original []byte, baseline, edited Stage) ([]byte, bool) {
 	}
 
 	patched := []byte(edits.apply(lines, bytes.Contains(original, []byte("\r\n"))))
-	got, err := Parse(bytes.NewReader(patched))
-	if err != nil {
-		return nil, false
-	}
-	normalizeStageForJSON(&got)
-	if !reflect.DeepEqual(got, edited) {
+	if !parsesTo(patched, edited) {
 		return nil, false
 	}
 	return patched, true
+}
+
+// parsesTo reports whether text parses back to want (normalized).
+func parsesTo(text []byte, want Stage) bool {
+	got, err := Parse(bytes.NewReader(text))
+	if err != nil {
+		return false
+	}
+	normalizeStageForJSON(&got)
+	return reflect.DeepEqual(got, want)
 }
 
 // loopTimeText is the looptime value as written in the file, empty when the

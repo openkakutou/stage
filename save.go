@@ -62,6 +62,9 @@ func SerializeDef(original []byte, s Stage) ([]byte, error) {
 		if patched, ok := patchBGCtrlDefs(original, baseline, edited); ok {
 			return patched, nil
 		}
+		if patched, ok := patchImageSections(original, baseline, edited); ok {
+			return patched, nil
+		}
 	}
 
 	var buf bytes.Buffer
