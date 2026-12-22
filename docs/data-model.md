@@ -42,7 +42,7 @@ Stage-level settings, sourced from the `.def` `[BGDef]`, `[StageInfo]`, and
 | `LocalCoordWidth`, `LocalCoordHeight` | `[StageInfo]` `localcoord` | Coordinate space element positions are expressed in |
 | `ZOffset` | `[StageInfo]` `zoffset` | Ground level's vertical distance from the top of the local coordinate space |
 | `XScale`, `YScale` | `[StageInfo]` `xscale`/`yscale` | Horizontal/vertical factor applied when drawing this stage's 2D BG element sprites — lets a stage author sprite art at a resolution other than `LocalCoordWidth`/`LocalCoordHeight` and scale it down (or up) at draw time. Default to `1` (no scaling) when `[StageInfo]` is present but omits them; stay at the Go zero value (`0`) when the file has no `[StageInfo]` section at all (see `.vibe/decisions/009`) |
-| `Tension` | `[Camera]` `tension` | Distance from the screen edge at which a player pushes the camera; `50` when `[Camera]` is present but omits it |
+| `Tension` | `[Camera]` `tension` | Distance from the screen edge at which a player pushes the camera; `50` whenever the key is absent, with or without a `[Camera]` section (camera.go:85), so `0` is a written `0` (no tension; a negative value acts as `0`, camera.go:361) |
 | `VerticalFollow` | `[Camera]` `verticalfollow` | How far the camera follows a fighter up, a `*float64` (JSON `verticalFollow`). `nil`/`null` means the key is absent, with or without a `[Camera]` section, and Ikemen GO then uses `DefaultVerticalFollow` (`0.2`, camera.go:81): read `nil` as `0.2`, never as `0`. A written `0` is a non-nil `0` (no follow) |
 | `FloorTension` | `[Camera]` `floortension` | Vertical offset added to the highest fighter before `VerticalFollow` applies; `0` when absent |
 | `TensionLow` | `[Camera]` `tensionlow` | A `*int` (JSON `tensionLow`): `nil`/`null` when the key is absent. Writing the key, `0` included, switches Ikemen GO to another way of following height that ignores `VerticalFollow` and `FloorTension` (stage.go:1442-1445, camera.go:508-543); a negative `VerticalFollow` switches it too (camera.go:169-171) |
@@ -52,15 +52,50 @@ Stage-level settings, sourced from the `.def` `[BGDef]`, `[StageInfo]`, and
 | `YScrollSpeed` | `[Camera]` `yscrollspeed` | A `*float64`: `nil` means `DefaultYScrollSpeed` (`1`, camera.go:92); a value below `0` or from `1` up does not damp (camera.go:704) |
 | `LowestCap` | `[Camera]` `lowestcap` | `false` when absent (camera.go:357) |
 | `ZBoundTop`, `ZBoundBot` | `[Camera]` `zboundtop`/`zboundbot` | Bounds of the camera's depth offset (camera.go:473-474); `0` when absent |
-| `AutoZoom` | `[Camera]` `autozoom` | `false` when absent; Ikemen GO then also sets zoom range and speeds (stage.go:1423-1440), which this library does not apply |
+| `AutoZoom` | `[Camera]` `autozoom` | `false` when absent; Ikemen GO then also sets zoom range and speeds (stage.go:1423-1437), which this library does not apply |
 
 Every camera number above is in the stage's localcoord units: Ikemen GO does
 not rescale them when it reads the file, it multiplies them by its local scale
 where it uses them.
 
+| `TensionVel` | `[Camera]` `tensionvel` | A `*float64`: `nil` means `1` (camera.go:86); Ikemen GO clamps it to 0-20 |
+| `AutoCenter` | `[Camera]` `autocenter` | `false` when absent |
+| `StartZoom` | `[Camera]` `startzoom` | A `*float64`: `nil` means `1` (camera.go:88) |
+| `ZoomAnchorBottom` | `[Camera]` `zoomanchor` | A `*bool`: `true` for the value `bottom`, a non-nil `false` for any other value, `nil` when the key is absent. The absence matters: `AutoZoom` then anchors at the bottom (stage.go:1430-1432) |
+| `ZoomInDelay`, `ZoomInSpeed`, `ZoomOutSpeed`, `BoundHighZoomDelta` | `[Camera]` `zoomindelay`/`zoominspeed`/`zoomoutspeed`/`boundhighzoomdelta` | `*float64`, `nil` when absent: Ikemen GO then uses `0`, `1`, `1`, `0`, or `25`, `0.4`, `0.4`, `1` with `AutoZoom` (stage.go:1433-1436) |
+| `VerticalFollowZoomDelta` | `[Camera]` `verticalfollowzoomdelta` | `0` when absent; a negative value acts as `0` (camera.go:482) |
+
+`ResolveCameraZoom(BGdef)` returns the zoom settings in effect (`CameraZoom`):
+the defaults for the absent keys, and Ikemen GO's autozoom rule (a zoom-out of
+`1` becomes `5/8`; absent anchor, delay, speeds and bound-high delta take the
+autozoom values; a written key always wins, stage.go:1423-1441).
+
 | `ZoomOut`, `ZoomIn` | `[Camera]` `zoomout`/`zoomin` | Camera's zoom scale range |
 | `ModelFile` | `[BGDef]` `model` | Path to the stage's 3D model file (`.gltf`/`.glb`) — Ikemen GO extension, empty for a 2D stage |
 | `Near`, `Far`, `FOV`, `YShift` | `[Camera]` `near`/`far`/`fov`/`yshift` | 3D-only camera settings applied when rendering a model-based stage |
+
+## `PlayerStarts`
+
+`Stage.PlayerStarts`, from `[PlayerInfo]`: `PartnerSpacing` and `Players`, eight
+`PlayerStart{X, Y, Facing}` indexed from 0 (player 1 and 2, then their
+partners). Ikemen GO's defaults are applied, so a consumer reads the start in
+effect (stage.go:1161-1174, 1310-1319, 1348-1365):
+
+| Value | Default when absent |
+|---|---|
+| `PartnerSpacing` | `25` |
+| Player 1 and 2 `X` | `-70` and `70` |
+| Player 1 and 2 `Y` | `0` |
+| Player 1 and 2 `Facing` | `0` (Ikemen GO gives them none; real stages write it) |
+| Player 3 and up `X` | the player two places before, plus or minus `PartnerSpacing` |
+| Player 3 and up `Y` | that of player 1 (odd players) or 2 (even players) |
+| Player 3 and up `Facing` | `1` on the left side, `-1` on the right |
+
+The `X` defaults of players 1 and 2 and the spacing are multiplied by the
+localcoord width over 320 when it is not 320; a written value is not scaled.
+Players 3 and up take their defaults only when the file has a `[PlayerInfo]`
+section; without one they are `0`. `p9` to `p12` (attached characters) are not
+read. A start z is in `PlayerStartZ` as before.
 
 ## `BGElement`
 

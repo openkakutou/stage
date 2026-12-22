@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # The start zoom and the camera keys the zoom still needs
@@ -10,5 +10,8 @@ A written `tension = 0` cannot be told from an absent one: Otherworldly Forest w
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Each key is read with Ikemen GO's default, and one whose absence matters says when it is absent
-- [ ] A written `tension = 0` is told from an absent one
+- [x] Each key is read with Ikemen GO's default, and one whose absence matters says when it is absent
+- [x] A written `tension = 0` is told from an absent one
+
+## Result
+The `[PlayerInfo]` start keys are read too (`Stage.PlayerStarts`). A written `tension = 0` was already read as 0: the 50 on Otherworldly Forest comes from the game, which takes 0 for absent (game#130). Of the 18 files that write `startzoom`, 10 write 1; the 8 others go from 0.83 to 0.9.

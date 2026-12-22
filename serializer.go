@@ -312,6 +312,45 @@ func writeCameraHeightKeys(w io.Writer, b BGdef) error {
 	return nil
 }
 
+// writeCameraZoomKeys writes the "[Camera]" zoom and follow keys, each only
+// when it differs from what Ikemen GO does without the key. An absent key
+// must stay absent: under autozoom it selects another value than the default.
+func writeCameraZoomKeys(w io.Writer, b BGdef) error {
+	lines := []struct {
+		key     string
+		written bool
+		value   string
+	}{
+		{"startzoom", b.StartZoom != nil, floatPointerText(b.StartZoom)},
+		{"zoomanchor", b.ZoomAnchorBottom != nil, zoomAnchorText(b.ZoomAnchorBottom)},
+		{"zoomindelay", b.ZoomInDelay != nil, floatPointerText(b.ZoomInDelay)},
+		{"zoominspeed", b.ZoomInSpeed != nil, floatPointerText(b.ZoomInSpeed)},
+		{"zoomoutspeed", b.ZoomOutSpeed != nil, floatPointerText(b.ZoomOutSpeed)},
+		{"boundhighzoomdelta", b.BoundHighZoomDelta != nil, floatPointerText(b.BoundHighZoomDelta)},
+		{"verticalfollowzoomdelta", b.VerticalFollowZoomDelta != 0, formatStageFloat(b.VerticalFollowZoomDelta)},
+		{"tensionvel", b.TensionVel != nil, floatPointerText(b.TensionVel)},
+		{"autocenter", b.AutoCenter, "1"},
+	}
+	for _, line := range lines {
+		if !line.written {
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "%s = %s\n", line.key, line.value); err != nil {
+			return fmt.Errorf("stage: writing %s: %w", line.key, err)
+		}
+	}
+	return nil
+}
+
+// zoomAnchorText is the "zoomanchor" value for bottom: Ikemen GO compares it
+// with "bottom" only, so any other word reads as the top.
+func zoomAnchorText(bottom *bool) string {
+	if bottom == nil || !*bottom {
+		return "top"
+	}
+	return "bottom"
+}
+
 // intPointerText is the text of *n, or "" for nil.
 func intPointerText(n *int) string {
 	if n == nil {
@@ -362,6 +401,9 @@ func writeCameraSection(w io.Writer, s Stage) error {
 	if err := writeCameraHeightKeys(w, s.BGdef); err != nil {
 		return err
 	}
+	if err := writeCameraZoomKeys(w, s.BGdef); err != nil {
+		return err
+	}
 	if _, err := fmt.Fprintf(w, "zoomout = %s\n", formatStageFloat(s.BGdef.ZoomOut)); err != nil {
 		return fmt.Errorf("stage: writing zoomout: %w", err)
 	}
@@ -410,6 +452,46 @@ func writeBoundSection(w io.Writer, b StageBoundaries) error {
 	return nil
 }
 
+// writePlayerStartKeys writes the "[PlayerInfo]" start keys that differ from
+// the default Ikemen GO derives for them from the rest of the stage, so a
+// stage that gave none gains none while an edited value is kept. The derived
+// defaults of players 3 and up apply because Serialize always writes the
+// section.
+func writePlayerStartKeys(w io.Writer, s Stage) error {
+	p := s.PlayerStarts
+	// Parse always gives a spacing: an empty value is a stage built without
+	// player starts, which keeps Ikemen GO's defaults.
+	if p == (PlayerStarts{}) {
+		return nil
+	}
+	width := s.BGdef.LocalCoordWidth
+	if p.PartnerSpacing != scaleToLocalcoord(defaultPartnerSpacing, width) {
+		if _, err := fmt.Fprintf(w, "partnerspacing = %d\n", p.PartnerSpacing); err != nil {
+			return fmt.Errorf("stage: writing partnerspacing: %w", err)
+		}
+	}
+	for i, start := range p.Players {
+		def := defaultPlayerStart(p, i, width)
+		keys := []struct {
+			name         string
+			value, wants int
+		}{
+			{"startx", start.X, def.X},
+			{"starty", start.Y, def.Y},
+			{"facing", start.Facing, def.Facing},
+		}
+		for _, k := range keys {
+			if k.value == k.wants {
+				continue
+			}
+			if _, err := fmt.Fprintf(w, "p%d%s = %d\n", i+1, k.name, k.value); err != nil {
+				return fmt.Errorf("stage: writing p%d%s: %w", i+1, k.name, err)
+			}
+		}
+	}
+	return nil
+}
+
 func writePlayerInfoSection(w io.Writer, s Stage) error {
 	bounds := s.StageBoundaries
 	if _, err := fmt.Fprintln(w, "[PlayerInfo]"); err != nil {
@@ -420,6 +502,9 @@ func writePlayerInfoSection(w io.Writer, s Stage) error {
 	}
 	if _, err := fmt.Fprintf(w, "rightbound = %d\n", bounds.Right); err != nil {
 		return fmt.Errorf("stage: writing rightbound: %w", err)
+	}
+	if err := writePlayerStartKeys(w, s); err != nil {
+		return err
 	}
 	if s.BGdef.ModelFile != "" {
 		if _, err := fmt.Fprintf(w, "topbound = %s\n", formatStageFloat(bounds.TopBound)); err != nil {

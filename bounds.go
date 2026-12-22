@@ -76,3 +76,38 @@ type PlayerStartZ struct {
 	P7 int `json:"p7"`
 	P8 int `json:"p8"`
 }
+
+// PlayerStart is one fighter's start of a round, in the stage's localcoord
+// units: .def [PlayerInfo] "pNstartx", "pNstarty" and "pNfacing"
+// (stage.go:1358-1364 @ 54d4148a).
+type PlayerStart struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	// Facing is 1 to face right and -1 to face left. Ikemen GO gives players
+	// 1 and 2 no default, so it is 0 when their key is absent
+	// (stage.go:1083, 1351-1356); players 3 to 8 default to 1 on the left
+	// side and -1 on the right.
+	Facing int `json:"facing"`
+}
+
+// PlayerStarts is [PlayerInfo]'s start positions, with Ikemen GO's defaults
+// applied, so a consumer reads the position in effect (stage.go:1161-1174,
+// 1310-1319, 1348-1365 @ 54d4148a). Players are indexed from 0: 0 and 1 are
+// the first player of each side, 2 and 3 their partners, and so on up to the
+// eighth. Ikemen GO also reads p9 to p12, which are attached characters, and
+// this library does not.
+//
+// The defaults, each overridden by its key:
+//   - players 1 and 2 start at x -70 and 70, scaled by the localcoord width
+//     over 320 when it is not 320, and at y 0;
+//   - PartnerSpacing is 25, scaled the same way;
+//   - players 3 and up start PartnerSpacing further out than the player two
+//     places before them, at the y of player 1 or 2, facing by side - but
+//     only when the file has a [PlayerInfo] section: without one they stay
+//     at 0, 0 and 0.
+//
+// A written value is never scaled.
+type PlayerStarts struct {
+	PartnerSpacing int            `json:"partnerSpacing"`
+	Players        [8]PlayerStart `json:"players"`
+}

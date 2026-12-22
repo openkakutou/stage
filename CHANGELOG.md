@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-22
+
+### Added
+- Where the fighters start a round is read and saved: `p1startx`, `p1starty`, `p1facing` and the same for players 2 to 8, with `partnerspacing`, each with Ikemen GO's default when the stage does not write it.
+- The rest of the camera's zoom settings are read and saved: `startzoom`, `zoomanchor`, `zoomindelay`, `zoominspeed`, `zoomoutspeed`, `boundhighzoomdelta`, `verticalfollowzoomdelta`, `tensionvel` and `autocenter`. `ResolveCameraZoom` gives the zoom settings Ikemen GO ends up with, `autozoom` included.
+
+### Fixed
+- A stage without a `[Camera]` section has a tension of 50, as in Ikemen GO, instead of 0.
+
 ## [0.23.0] - 2026-12-22
 
 ### Added
@@ -203,7 +212,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/openkakutou/stage/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/openkakutou/stage/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/openkakutou/stage/compare/v0.21.4...v0.22.0
 [0.21.4]: https://github.com/openkakutou/stage/compare/v0.21.3...v0.21.4

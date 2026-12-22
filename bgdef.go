@@ -37,9 +37,43 @@ type BGdef struct {
 	CameraStartY int `json:"cameraStartY"`
 	// Tension is the distance from the screen edge at which a player
 	// pushes the camera (.def [Camera] "tension", stage.go:1384). Parse
-	// defaults it to Ikemen GO's 50 (camera.go:85) when a "[Camera]"
-	// section omits it.
+	// defaults it to Ikemen GO's 50 (camera.go:85) whenever the key is
+	// absent, with or without a "[Camera]" section, so a Tension of 0 is a
+	// written 0: no tension, as Ikemen GO reads it (camera.go:361, which
+	// also reads a negative value as 0). In the stage's localcoord units.
 	Tension int `json:"tension"`
+	// TensionVel is the speed at which the camera follows the fighters
+	// pushing it sideways (.def [Camera] "tensionvel", stage.go:1386). nil
+	// when absent: Ikemen GO then uses 1 (camera.go:86). Its camera clamps
+	// the value to 0-20 (camera.go:167).
+	TensionVel *float64 `json:"tensionVel"`
+	// AutoCenter makes the camera keep the fighters centred (.def [Camera]
+	// "autocenter", stage.go:1397, camera.go:365); false when absent.
+	AutoCenter bool `json:"autoCenter"`
+	// StartZoom is the zoom the camera starts at (.def [Camera] "startzoom",
+	// stage.go:1392, camera.go:203). nil when absent: Ikemen GO then uses 1
+	// (camera.go:88), whatever AutoZoom says.
+	StartZoom *float64 `json:"startZoom"`
+	// ZoomAnchorBottom is whether the zoom keeps the bottom of the screen
+	// fixed (.def [Camera] "zoomanchor" with the value "bottom", compared
+	// case-insensitively, stage.go:1412-1415). nil when the key is absent,
+	// which matters: AutoZoom then makes it true (stage.go:1430-1432). A key
+	// written with any other value is a non-nil false.
+	ZoomAnchorBottom *bool `json:"zoomAnchorBottom"`
+	// ZoomInDelay, ZoomInSpeed, ZoomOutSpeed and BoundHighZoomDelta are the
+	// zoom timing keys (.def [Camera] "zoomindelay", "zoominspeed",
+	// "zoomoutspeed", "boundhighzoomdelta", stage.go:1438-1441). nil when
+	// absent: Ikemen GO then uses 0, 1, 1 and 0 (camera.go:87-93), or 25,
+	// 0.4, 0.4 and 1 when AutoZoom is on (stage.go:1433-1436). ResolveCameraZoom
+	// gives the value in effect.
+	ZoomInDelay        *float64 `json:"zoomInDelay"`
+	ZoomInSpeed        *float64 `json:"zoomInSpeed"`
+	ZoomOutSpeed       *float64 `json:"zoomOutSpeed"`
+	BoundHighZoomDelta *float64 `json:"boundHighZoomDelta"`
+	// VerticalFollowZoomDelta adds to the vertical follow as the zoom grows
+	// (.def [Camera] "verticalfollowzoomdelta", stage.go:1400, camera.go:482);
+	// 0 when absent, a negative value reading as 0.
+	VerticalFollowZoomDelta float64 `json:"verticalFollowZoomDelta"`
 	// VerticalFollow is how far the camera follows a fighter up (.def
 	// [Camera] "verticalfollow", stage.go:1382). nil when the key is absent,
 	// with or without a "[Camera]" section: Ikemen GO then uses
@@ -98,8 +132,9 @@ type BGdef struct {
 	ZBoundTop int `json:"zBoundTop"`
 	ZBoundBot int `json:"zBoundBot"`
 	// AutoZoom turns on Ikemen GO's automatic zoom range and zoom speeds
-	// (.def [Camera] "autozoom", stage.go:1417-1440); false when absent. This
-	// library does not apply those side effects to ZoomIn/ZoomOut.
+	// (.def [Camera] "autozoom", stage.go:1417-1437); false when absent.
+	// The zoom fields keep what the file wrote; ResolveCameraZoom applies
+	// the autozoom values.
 	AutoZoom bool `json:"autoZoom"`
 	// ZoomOut is the camera's maximum zoom-out scale factor, e.g. 0.75
 	// means the camera can shrink the view to 75% (.def [Camera]

@@ -62,6 +62,14 @@ assert(stage?.bgDef?.cutLow === 25, `stage cutLow is 25 (got: ${stage?.bgDef?.cu
 assert(stage?.bgDef?.cutHigh === 0, `stage cutHigh is 0 (got: ${stage?.bgDef?.cutHigh})`);
 assert(stage?.bgDef?.yScrollSpeed === 0.5, `stage yScrollSpeed is 0.5 (got: ${stage?.bgDef?.yScrollSpeed})`);
 assert(stage?.bgDef?.lowestCap === true && stage?.bgDef?.autoZoom === true, "stage lowestCap and autoZoom are true");
+assert(stage?.bgDef?.tension === 50, `stage tension is 50, the Ikemen GO default (got: ${stage?.bgDef?.tension})`);
+assert(stage?.bgDef?.startZoom === 0.8, `stage startZoom is 0.8 (got: ${stage?.bgDef?.startZoom})`);
+assert(stage?.bgDef?.zoomAnchorBottom === true, `stage zoomAnchorBottom is true (got: ${stage?.bgDef?.zoomAnchorBottom})`);
+assert(stage?.bgDef?.zoomInDelay === 12 && stage?.bgDef?.zoomInSpeed === 0.5, "stage zoomInDelay is 12 and zoomInSpeed 0.5");
+assert(stage?.bgDef?.zoomOutSpeed === null, `stage zoomOutSpeed is null, absent (got: ${stage?.bgDef?.zoomOutSpeed})`);
+assert(stage?.bgDef?.tensionVel === 2.5 && stage?.bgDef?.autoCenter === true, "stage tensionVel is 2.5 and autoCenter true");
+assert(stage?.playerStarts?.players?.[0]?.x === -90 && stage?.playerStarts?.players?.[1]?.x === 95, "stage player 1 and 2 start x are -90 and 95");
+assert(stage?.playerStarts?.players?.[2]?.x === -115 && stage?.playerStarts?.partnerSpacing === 25, "player 3 follows player 1 by the partner spacing (-115)");
 assert(Array.isArray(stage?.elements) && stage.elements.length === 3, "stage has 3 BG elements");
 assert(stage?.elements?.[1]?.type === "parallax", `second element is parallax (got: ${stage?.elements?.[1]?.type})`);
 assert(stage?.elements?.[2]?.type === "anim", `third element is anim (got: ${stage?.elements?.[2]?.type})`);

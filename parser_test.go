@@ -508,7 +508,7 @@ bgmusic = ../../stages/Guilty Gear Xrd - Neo New York/theme.ogg
 }
 
 // An empty file still gets Ikemen GO's camera and bound defaults
-// (camera.go:79, 88; stage.go:1147-1148), everything else stays zero.
+// (camera.go:79, 85, 88; stage.go:1147-1148, 1161-1174), everything else stays zero.
 func TestParse_EmptyInput_ReturnsIkemenGODefaultsAndNoError(t *testing.T) {
 	s, err := Parse(strings.NewReader(""))
 	if err != nil {
@@ -517,8 +517,10 @@ func TestParse_EmptyInput_ReturnsIkemenGODefaultsAndNoError(t *testing.T) {
 	if s.Elements != nil {
 		t.Errorf("expected nil Elements, got %v", s.Elements)
 	}
-	wantBGdef := BGdef{LocalCoordWidth: 320, LocalCoordHeight: 240, ZoomOut: 1, ZoomIn: 1}
-	if s.BGdef != wantBGdef || s.CameraBounds != (CameraBounds{}) || s.StageBoundaries != (StageBoundaries{Left: -1000, Right: 1000}) {
+	wantBGdef := BGdef{LocalCoordWidth: 320, LocalCoordHeight: 240, ZoomOut: 1, ZoomIn: 1, Tension: 50}
+	wantStarts := PlayerStarts{PartnerSpacing: 25}
+	wantStarts.Players[0].X, wantStarts.Players[1].X = -70, 70
+	if s.BGdef != wantBGdef || s.CameraBounds != (CameraBounds{}) || s.StageBoundaries != (StageBoundaries{Left: -1000, Right: 1000}) || s.PlayerStarts != wantStarts {
 		t.Errorf("expected Ikemen GO's defaults only, got %+v", s)
 	}
 }

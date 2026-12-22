@@ -27,10 +27,20 @@ cutlow = 25
 yscrollspeed = 0.5
 lowestcap = 1
 autozoom = 1
+startzoom = 0.8
+zoomanchor = bottom
+zoomindelay = 12
+zoominspeed = 0.5
+tensionvel = 2.5
+autocenter = 1
 
 [PlayerInfo]
 leftbound = -1000
 rightbound = 1000
+p1startx = -90
+p1facing = 1
+p2startx = 95
+p2facing = -1
 
 [BG sky]
 type = normal

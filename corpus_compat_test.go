@@ -142,6 +142,8 @@ var numericKeys = map[string]bool{
 	"boundleft": true, "boundright": true, "boundhigh": true, "boundlow": true,
 	"startx": true, "starty": true, "tension": true, "verticalfollow": true, "floortension": true, "tensionlow": true, "tensionhigh": true,
 	"overdrawhigh": true, "overdrawlow": true, "cuthigh": true, "cutlow": true, "yscrollspeed": true,
+	"startzoom": true, "zoomindelay": true, "zoominspeed": true, "zoomoutspeed": true, "boundhighzoomdelta": true,
+	"verticalfollowzoomdelta": true, "tensionvel": true, "autocenter": true, "partnerspacing": true,
 	"lowestcap": true, "zboundtop": true, "zboundbot": true, "autozoom": true, "zoomout": true, "zoomin": true,
 	"near": true, "far": true, "fov": true, "yshift": true,
 	"screenleft": true, "screenright": true, "leftbound": true, "rightbound": true,
@@ -153,6 +155,14 @@ var numericKeys = map[string]bool{
 	"delta": true, "tile": true, "tilespacing": true, "scalestart": true, "scaledelta": true,
 	"yscalestart": true, "yscaledelta": true, "window": true, "windowdelta": true,
 	"looptime": true, "time": true, "ctrlid": true, "value": true, "x": true, "y": true,
+}
+
+func init() {
+	for player := 1; player <= 8; player++ {
+		for _, key := range []string{"startx", "starty", "facing"} {
+			numericKeys[fmt.Sprintf("p%d%s", player, key)] = true
+		}
+	}
 }
 
 // leadingNumber matches the number a comma part starts with. A non-empty part

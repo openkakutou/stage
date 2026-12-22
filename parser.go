@@ -74,6 +74,12 @@ func Parse(r io.Reader) (Stage, error) {
 	stage.BGdef.LocalCoordWidth, stage.BGdef.LocalCoordHeight = 320, 240
 	stage.BGdef.ZoomOut, stage.BGdef.ZoomIn = 1, 1
 	stage.StageBoundaries.Left, stage.StageBoundaries.Right = -1000, 1000
+	// Ikemen GO's default tension (camera.go:85) and player starts
+	// (stage.go:1161-1174), also whether or not their section exists.
+	stage.BGdef.Tension = 50
+	stage.PlayerStarts.PartnerSpacing = defaultPartnerSpacing
+	stage.PlayerStarts.Players[0].X, stage.PlayerStarts.Players[1].X = -70, 70
+	var startKeys playerStartKeys
 	var elements []BGElement
 	var current *BGElement
 	// currentKeys buffers the first occurrence of each of the current
@@ -200,11 +206,6 @@ func Parse(r io.Reader) (Stage, error) {
 				stage.BGdef.XScale = 1
 				stage.BGdef.YScale = 1
 			}
-			if currentSection == "camera" {
-				// Ikemen GO's default tension (camera.go:85), applied the
-				// same section-start way as [StageInfo]'s xscale/yscale.
-				stage.BGdef.Tension = 50
-			}
 			continue
 		}
 
@@ -288,7 +289,7 @@ func Parse(r io.Reader) (Stage, error) {
 		case "camera":
 			parseCameraKey(&stage, key, value)
 		case "playerinfo":
-			parsePlayerInfoKey(&stage, key, value)
+			parsePlayerInfoKey(&stage, &startKeys, key, value)
 		case "bound":
 			parseBoundKey(&stage, key, value)
 		case sectionBGCtrlDef:
@@ -320,6 +321,7 @@ func Parse(r io.Reader) (Stage, error) {
 		return Stage{}, fmt.Errorf("stage: reading stage definition source: %w", err)
 	}
 
+	applyPlayerStartDefaults(&stage, startKeys, seenSections["playerinfo"])
 	stage.Elements = elements
 	stage.BGdef.ResolvedZOffset = resolveZOffset(stage.BGdef, elements)
 
@@ -463,6 +465,25 @@ func parseCameraKey(stage *Stage, key, value string) {
 		readInts(value, &stage.BGdef.ZBoundBot)
 	case strings.EqualFold(key, "autozoom"):
 		readBool(value, &stage.BGdef.AutoZoom)
+	case strings.EqualFold(key, "startzoom"):
+		readOptionalFloat(value, &stage.BGdef.StartZoom)
+	case strings.EqualFold(key, "zoomanchor"):
+		anchor := strings.EqualFold(strings.TrimSpace(value), "bottom")
+		stage.BGdef.ZoomAnchorBottom = &anchor
+	case strings.EqualFold(key, "zoomindelay"):
+		readOptionalFloat(value, &stage.BGdef.ZoomInDelay)
+	case strings.EqualFold(key, "zoominspeed"):
+		readOptionalFloat(value, &stage.BGdef.ZoomInSpeed)
+	case strings.EqualFold(key, "zoomoutspeed"):
+		readOptionalFloat(value, &stage.BGdef.ZoomOutSpeed)
+	case strings.EqualFold(key, "boundhighzoomdelta"):
+		readOptionalFloat(value, &stage.BGdef.BoundHighZoomDelta)
+	case strings.EqualFold(key, "verticalfollowzoomdelta"):
+		readFloats(value, &stage.BGdef.VerticalFollowZoomDelta)
+	case strings.EqualFold(key, "tensionvel"):
+		readOptionalFloat(value, &stage.BGdef.TensionVel)
+	case strings.EqualFold(key, "autocenter"):
+		readBool(value, &stage.BGdef.AutoCenter)
 	case strings.EqualFold(key, "zoomout"):
 		readFloats(value, &stage.BGdef.ZoomOut)
 	case strings.EqualFold(key, "zoomin"):
@@ -490,12 +511,15 @@ func parseBoundKey(stage *Stage, key, value string) {
 }
 
 // parsePlayerInfoKey applies a single "[PlayerInfo]" section key=value pair
-// to stage's StageBoundaries and PlayerStartZ fields. Ikemen GO reads the
+// to stage's StageBoundaries, PlayerStarts and PlayerStartZ fields, recording
+// in written which start keys the file gives. Ikemen GO reads the
 // four bounds as floats (ReadF32, src/stage.go:1366-1369 @ 54d4148a) and the
 // start z values as integers (ReadI32, stage.go:1362); the integer bounds
 // here keep the float's whole part.
-func parsePlayerInfoKey(stage *Stage, key, value string) {
+func parsePlayerInfoKey(stage *Stage, written *playerStartKeys, key, value string) {
 	switch {
+	case strings.EqualFold(key, "partnerspacing"):
+		readPlayerStart(value, &stage.PlayerStarts.PartnerSpacing, &written.spacing)
 	case strings.EqualFold(key, "leftbound"):
 		readFloatAsInt(value, &stage.StageBoundaries.Left)
 	case strings.EqualFold(key, "rightbound"):
@@ -507,6 +531,103 @@ func parsePlayerInfoKey(stage *Stage, key, value string) {
 	default:
 		if field := playerStartZField(&stage.PlayerStartZ, key); field != nil {
 			readInts(value, field)
+		}
+		if field, flag := playerStartField(&stage.PlayerStarts, written, key); field != nil {
+			readPlayerStart(value, field, flag)
+		}
+	}
+}
+
+// defaultPartnerSpacing is Ikemen GO's partnerspacing default
+// (stage.go:1162 @ 54d4148a), before the localcoord scaling.
+const defaultPartnerSpacing = 25
+
+// playerStartKeys records which start keys the file gives, so that the others
+// can take their default once everything is read.
+type playerStartKeys struct {
+	spacing bool
+	x, y    [8]bool
+	facing  [8]bool
+}
+
+// readPlayerStart reads a start value as ReadI32 does and records that the
+// key gave one: a blank first part writes nothing.
+func readPlayerStart(value string, out *int, written *bool) {
+	first, _, _ := strings.Cut(value, ",")
+	if strings.TrimSpace(first) == "" {
+		return
+	}
+	readInts(value, out)
+	*written = true
+}
+
+// playerStartField returns the field and the written flag of the start key
+// named by key ("p1startx" through "p8facing"), case-insensitively, or nil.
+func playerStartField(p *PlayerStarts, written *playerStartKeys, key string) (*int, *bool) {
+	for i := range p.Players {
+		switch {
+		case strings.EqualFold(key, fmt.Sprintf("p%dstartx", i+1)):
+			return &p.Players[i].X, &written.x[i]
+		case strings.EqualFold(key, fmt.Sprintf("p%dstarty", i+1)):
+			return &p.Players[i].Y, &written.y[i]
+		case strings.EqualFold(key, fmt.Sprintf("p%dfacing", i+1)):
+			return &p.Players[i].Facing, &written.facing[i]
+		}
+	}
+	return nil, nil
+}
+
+// scaleToLocalcoord scales a start default by the localcoord width over 320,
+// as Ikemen GO does (stage.go:1310-1319 @ 54d4148a).
+func scaleToLocalcoord(n, localWidth int) int {
+	if localWidth == 320 {
+		return n
+	}
+	ratio := float32(localWidth) / 320
+	return int(int32(float32(n) * ratio))
+}
+
+// defaultPlayerStart is the start Ikemen GO gives player i (from 0) when its
+// keys are absent, given the starts of the players before it and the
+// spacing in p (stage.go:1173-1174, 1310-1319, 1351-1356 @ 54d4148a). Players
+// 1 and 2 have a fixed x, scaled by the localcoord width, and no facing.
+func defaultPlayerStart(p PlayerStarts, i, localWidth int) PlayerStart {
+	if i < 2 {
+		return PlayerStart{X: scaleToLocalcoord(140*i-70, localWidth)}
+	}
+	side := 2*(i%2) - 1
+	return PlayerStart{
+		X:      p.Players[i-2].X + p.PartnerSpacing*side,
+		Y:      p.Players[i%2].Y,
+		Facing: -side,
+	}
+}
+
+// applyPlayerStartDefaults gives every start key the file does not write its
+// Ikemen GO default. The scaled defaults of players 1 and 2 and of the
+// spacing need the localcoord, which may be read after [PlayerInfo]; players
+// 3 and up are derived only when the file has a [PlayerInfo] section
+// (stage.go:1348-1356), and in order, as each follows the one two places
+// before it.
+func applyPlayerStartDefaults(stage *Stage, written playerStartKeys, hasPlayerInfo bool) {
+	p := &stage.PlayerStarts
+	width := stage.BGdef.LocalCoordWidth
+	if !written.spacing {
+		p.PartnerSpacing = scaleToLocalcoord(defaultPartnerSpacing, width)
+	}
+	for i := range p.Players {
+		if i >= 2 && !hasPlayerInfo {
+			return
+		}
+		def := defaultPlayerStart(*p, i, width)
+		if !written.x[i] {
+			p.Players[i].X = def.X
+		}
+		if !written.y[i] {
+			p.Players[i].Y = def.Y
+		}
+		if !written.facing[i] {
+			p.Players[i].Facing = def.Facing
 		}
 	}
 }

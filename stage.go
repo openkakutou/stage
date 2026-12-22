@@ -60,4 +60,7 @@ type Stage struct {
 	// model-based stage. Zero-valued (unused) unless BGdef.ModelFile names
 	// a model file.
 	PlayerStartZ PlayerStartZ `json:"playerStartZ"`
+	// PlayerStarts holds where the fighters start a round and how they face
+	// (.def [PlayerInfo] "partnerspacing", "p1startx" and the like).
+	PlayerStarts PlayerStarts `json:"playerStarts"`
 }

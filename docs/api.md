@@ -100,6 +100,14 @@ engines accept both.
   non-zero number being true. A BG element's `YScaleDelta` (parallax only),
   `Window` (`nil` without four values) and `WindowDeltaX`/`WindowDeltaY` are
   read as Ikemen GO reads them (backlog item 037).
+- `BGdef.Tension` is `50` when the key is absent, whether or not the file has
+  a `[Camera]` section, as in Ikemen GO (camera.go:85): a `Tension` of `0` is
+  a written `0`, no tension. The zoom keys `StartZoom`, `ZoomAnchorBottom`,
+  `ZoomInDelay`, `ZoomInSpeed`, `ZoomOutSpeed`, `BoundHighZoomDelta` and
+  `TensionVel` are pointers: `nil` is an absent key, which under `AutoZoom`
+  selects another value than the default. `ResolveCameraZoom` returns the
+  settings in effect. `Stage.PlayerStarts` reads the `[PlayerInfo]` start keys
+  with Ikemen GO's defaults applied (see `docs/data-model.md`).
 - A `[StageInfo]` section present but omitting `xscale`/`yscale` defaults
   `BGdef.XScale`/`YScale` to `1` (no scaling), matching MUGEN/Ikemen GO's
   own default — a file with no `[StageInfo]` section at all leaves them at
@@ -158,6 +166,10 @@ reads back into an equivalent `Stage`.
   `BGdef.VerticalFollow` is non-nil (an explicit `0` is kept), and
   `floortension` only when non-zero, so a stage that had neither key does
   not gain one that changes its behaviour.
+- `[PlayerInfo]` start keys (`partnerspacing`, `pNstartx`, `pNstarty`,
+  `pNfacing`) are written only when they differ from the default Ikemen GO
+  derives, so a stage that gave none gains none. The zoom keys follow the
+  height keys' rule (`zoomanchor` is written as `bottom` or `top`).
 - The other `[Camera]` height keys are written the same way: `tensionlow`,
   `cutlow` and `yscrollspeed` only when non-nil (an explicit `0` is kept),
   the other numbers only when non-zero and `lowestcap`/`autozoom` only when
