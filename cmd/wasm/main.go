@@ -34,6 +34,7 @@ func main() {
 		"save":                   js.FuncOf(save),
 		"resolveAnimationFrames": js.FuncOf(resolveAnimationFrames),
 		"resolveSprites":         js.FuncOf(resolveSprites),
+		"loadSpriteSheet":        js.FuncOf(loadSpriteSheet),
 		"resolveBGCtrlState":     js.FuncOf(resolveBGCtrlState),
 	}))
 
@@ -282,6 +283,51 @@ func resolveSprites(this js.Value, args []js.Value) any {
 		results[i] = resolveSpritesResult(pixels, width, height, err)
 	}
 	return results
+}
+
+// loadSpriteSheet is OpenKakutouStage.loadSpriteSheet(sffBytes) as seen from
+// JS: sffBytes is a Uint8Array holding a .sff sprite sheet's raw bytes.
+// Returns { spriteGroups, error }, exactly one field non-null: spriteGroups
+// is the JSON string of sff.Load's []SpriteGroup (metadata only: size, axis,
+// palette index, never pixels; see resolveSprites for those) — the same
+// shape the sff module's own OpenKakutouSff.load returns. Never throws.
+func loadSpriteSheet(this js.Value, args []js.Value) any {
+	defer func() {
+		// See load's identical recover().
+		recover()
+	}()
+
+	if len(args) != 1 {
+		return loadSpriteSheetResult(nil, fmt.Errorf("OpenKakutouStage.loadSpriteSheet: expected 1 argument (sffBytes), got %d", len(args)))
+	}
+
+	sffBytes, err := bytesFromJS(args[0])
+	if err != nil {
+		return loadSpriteSheetResult(nil, fmt.Errorf("OpenKakutouStage.loadSpriteSheet: sffBytes: %w", err))
+	}
+
+	groups, err := sff.Load(bytes.NewReader(sffBytes))
+	if err != nil {
+		return loadSpriteSheetResult(nil, err)
+	}
+	if groups == nil {
+		groups = []sff.SpriteGroup{}
+	}
+
+	data, err := json.Marshal(groups)
+	if err != nil {
+		return loadSpriteSheetResult(nil, fmt.Errorf("OpenKakutouStage.loadSpriteSheet: encoding result as JSON: %w", err))
+	}
+	return loadSpriteSheetResult(data, nil)
+}
+
+// loadSpriteSheetResult builds loadSpriteSheet's { spriteGroups, error }
+// JS return shape. Exactly one field is ever non-null.
+func loadSpriteSheetResult(spriteGroupsJSON []byte, err error) map[string]any {
+	if err != nil {
+		return map[string]any{"spriteGroups": nil, "error": err.Error()}
+	}
+	return map[string]any{"spriteGroups": string(spriteGroupsJSON), "error": nil}
 }
 
 // overridePaletteFromJS decodes v as an external .act palette override, or

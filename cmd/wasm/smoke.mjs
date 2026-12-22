@@ -264,6 +264,35 @@ assert(
 	`resolveSprites: nonexistent sprite error is distinguishable (got: ${notFoundSprite.error})`,
 );
 
+// --- loadSpriteSheet: sprite metadata of a sheet, same JSON as sff's OpenKakutouSff.load ---
+const sheetResult = globalThis.OpenKakutouStage.loadSpriteSheet(sffBytes);
+assert(sheetResult.error === null, `loadSpriteSheet: nominal call reports no error (got: ${sheetResult.error})`);
+assert(typeof sheetResult.spriteGroups === "string", "loadSpriteSheet: returns a spriteGroups JSON string");
+const sheetGroups = JSON.parse(sheetResult.spriteGroups ?? "null");
+assert(
+	JSON.stringify(sheetGroups?.map((g) => g.index)) === "[0]" && sheetGroups?.[0]?.sprites?.length === 1,
+	`loadSpriteSheet: v1-basic.sff has exactly group 0 with one sprite (got: ${sheetResult.spriteGroups})`,
+);
+const sheetSprite = sheetGroups?.[0]?.sprites?.[0];
+assert(
+	sheetSprite?.group === 0 && sheetSprite?.image === 0 && sheetSprite?.width === foundSprite.width && sheetSprite?.height === foundSprite.height,
+	`loadSpriteSheet: sprite (0,0) size matches resolveSprites (got: ${JSON.stringify(sheetSprite)})`,
+);
+assert(
+	["axisX", "axisY", "palette"].every((k) => Number.isInteger(sheetSprite?.[k])),
+	"loadSpriteSheet: sprite carries integer axisX, axisY and palette",
+);
+
+const badSheetResult = globalThis.OpenKakutouStage.loadSpriteSheet(new TextEncoder().encode("garbage"));
+assert(
+	badSheetResult.spriteGroups === null && typeof badSheetResult.error === "string" && badSheetResult.error.length > 0,
+	"loadSpriteSheet: malformed sffBytes reports an error and null spriteGroups",
+);
+const noArgSheetResult = globalThis.OpenKakutouStage.loadSpriteSheet();
+assert(noArgSheetResult.spriteGroups === null && typeof noArgSheetResult.error === "string", "loadSpriteSheet: missing argument reports an error");
+const afterSheetErrorResult = globalThis.OpenKakutouStage.load(defBytes);
+assert(afterSheetErrorResult.error === null, "module still works after a prior loadSpriteSheet error");
+
 // --- external palette override recolors the sprite ---
 const spriteActBytes = toUint8Array("cmd/wasm/testdata/cyclops-v1-palette1.act");
 const overriddenSpriteResult = globalThis.OpenKakutouStage.resolveSprites(sffBytes, [[0, 0]], spriteActBytes);

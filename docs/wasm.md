@@ -20,7 +20,7 @@ never touch it.
 
 ## JS API
 
-The module registers a single global on `js.Global()` with five functions.
+The module registers a single global on `js.Global()` with six functions.
 
 ### Loading a stage
 
@@ -164,6 +164,31 @@ if (result.error) {
 }
 // result.sprites[i] is the sprite to draw for animatedElements[i]
 ```
+
+### Listing the sprites of a sheet
+
+```js
+globalThis.OpenKakutouStage.loadSpriteSheet(sffBytes)
+```
+
+Lists the sprites of a `.sff` sprite sheet (v1 or v2, auto-detected) with
+their metadata, so a consumer can place a sprite by its axis, tell a sprite
+absent from the sheet from one that fails to decode, or offer every
+group/image of the sheet. It returns the same JSON as the external
+[`sff`](https://github.com/openkakutou/sff) module's own
+`OpenKakutouSff.load`, so a consumer of that one only changes which global
+it calls.
+
+- **Arguments**: one `Uint8Array`, the raw bytes of the `.sff` file.
+- **Return value**: always a plain object `{ spriteGroups, error }`,
+  exactly one field non-`null`:
+  - `spriteGroups` — a JSON string of an array of
+    `{ index, sprites: [{ group, image, width, height, axisX, axisY, palette }] }`,
+    one entry per sprite group. Metadata only; use `resolveSprites` for
+    pixels. An empty sheet gives `[]`.
+  - `error` — a descriptive message for malformed `sffBytes` or a wrong
+    argument count.
+- Same never-throws, never-broken-after-an-error guarantee as `load`.
 
 ### Resolving sprite pixels
 
