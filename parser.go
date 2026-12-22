@@ -67,6 +67,31 @@ var actionHeaderAttemptPattern = regexp.MustCompile(`(?i)^\[\s*begin(\s|\]|$)`)
 // isn't a triple of numbers. Every other number is read as Ikemen GO's Atoi
 // and Atof read it (see atoi and atof), so it never fails the parse.
 func Parse(r io.Reader) (Stage, error) {
+	return parseBackground(r, stageBackgroundName)
+}
+
+// stageBackgroundName is the name a stage file gives its background: its
+// sections are [BGDef], [BG <name>], [BGCtrlDef <name>] and [BGCtrl <n>].
+const stageBackgroundName = "bg"
+
+// ParseBackground reads the background called name from .def text, as Parse
+// reads a stage's, whose name is "BG": Ikemen GO reads a background under any
+// name (loadBGDef, src/bgdef.go:46-150 @ 54d4148a), so a storyboard scene's
+// "bg.name = intro" has its sections "[IntroDef]", "[Intro <name>]" (or a bare
+// "[Intro]"), "[IntroCtrlDef <name>]" and "[IntroCtrl <n>]". The name is
+// matched case-insensitively. Every other section and "[Begin Action N]" are
+// read as Parse reads them, and a section of another background name ("[BG
+// ...]" when name is "intro") is left out. An empty name is an error.
+func ParseBackground(r io.Reader, name string) (Stage, error) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return Stage{}, fmt.Errorf("stage: empty background name")
+	}
+	return parseBackground(r, name)
+}
+
+// parseBackground is Parse for the background called background, lower case.
+func parseBackground(r io.Reader, background string) (Stage, error) {
 	scanner := bufio.NewScanner(r)
 
 	var stage Stage
@@ -96,6 +121,7 @@ func Parse(r io.Reader) (Stage, error) {
 	// ctrlKeysSeen holds the typed keys met in the current [BGCtrlDef] or
 	// [BGCtrl] section, where the first occurrence of a key wins.
 	ctrlKeysSeen := map[string]bool{}
+	bgdefSection := background + "def"
 	// seenSections holds the names of the sections met so far that are not
 	// BG, BGCtrlDef, BGCtrl or action sections, and keysSeen the keys met in
 	// the current one: Ikemen GO reads only the first section of a name
@@ -160,14 +186,14 @@ func Parse(r io.Reader) (Stage, error) {
 			flushCurrentCtrl()
 
 			raw := strings.TrimSpace(line[1 : len(line)-1])
-			if name, ok := bgElementName(raw); ok {
+			if name, ok := bgElementName(raw, background); ok {
 				el := newBGElement(name)
 				current = &el
 				currentSeen = map[string]bool{}
 				currentSection = "bg"
 				continue
 			}
-			if kind, name, ok := bgCtrlHeader(raw); ok {
+			if kind, name, ok := bgCtrlHeader(raw, background); ok {
 				currentSection = kind
 				ctrlKeysSeen = map[string]bool{}
 				if kind == sectionBGCtrlDef {
@@ -189,6 +215,11 @@ func Parse(r io.Reader) (Stage, error) {
 				return Stage{}, fmt.Errorf("stage: line %d: malformed action header %q", lineNumber, line)
 			}
 			currentSection = strings.ToLower(raw)
+			if currentSection == "bg" || currentSection == sectionBGCtrlDef || currentSection == sectionBGCtrl {
+				// A section named as one of the background's kinds above, for
+				// another background name, is no part of this one.
+				currentSection = ""
+			}
 			keysSeen = map[string]bool{}
 			if seenSections[currentSection] {
 				// A later section of the same name is never read, so its
@@ -262,12 +293,19 @@ func Parse(r io.Reader) (Stage, error) {
 				stage.Name = value
 			case "author":
 				stage.Author = value
+			case "roundloop":
+				readBool(value, &stage.RoundLoop)
+			default:
+				round, isRoundDef := roundDefNumber(strings.ToLower(key))
+				if isRoundDef {
+					stage.RoundDefs = append(stage.RoundDefs, RoundDef{Round: round, File: unquoteRoundDef(value)})
+				}
 			}
 		case "music":
 			if strings.EqualFold(key, "bgmusic") {
 				stage.MusicFile = value
 			}
-		case "bgdef":
+		case bgdefSection:
 			switch {
 			case strings.EqualFold(key, "spr"):
 				stage.BGdef.SpriteFile = value
@@ -350,11 +388,11 @@ type bgKeyLine struct {
 	key, value string
 }
 
-// splitBGElementLine splits a "[BG …]" section line as Ikemen GO's
+// splitStageLine splits a section line, of any section, as Ikemen GO's
 // IniSection.Parse does (src/common.go:1076-1084 @ 54d4148a): the name runs
 // up to the first '=', space or tab and must be non-empty; the value is what
 // follows the first '=', trimmed, and empty when the line has no '='.
-func splitBGElementLine(line string) (name, value string, ok bool) {
+func splitStageLine(line string) (name, value string, ok bool) {
 	end := strings.IndexAny(line, "= \t")
 	if end <= 0 {
 		return "", "", false
@@ -372,7 +410,7 @@ func splitBGElementLine(line string) (name, value string, ok bool) {
 // type is set at once, from its raw value, quotes included (src/stage.go:218
 // @ 54d4148a); any other key is buffered in keys until the section ends.
 func bufferBGElementLine(el *BGElement, keys *[]bgKeyLine, seen map[string]bool, line string) {
-	name, value, ok := splitBGElementLine(line)
+	name, value, ok := splitStageLine(line)
 	if !ok {
 		return
 	}
@@ -430,25 +468,53 @@ func readBGElementAlpha(el *BGElement, value string) {
 }
 
 // bgElementName reports whether raw (a section header's trimmed inner text,
-// e.g. "BG floor") names a BG element section, returning the element's name
-// with the "BG" keyword's original casing and surrounding whitespace
-// stripped. The keyword match is case-insensitive; the name itself keeps
-// whatever casing the file used.
-func bgElementName(raw string) (name string, ok bool) {
-	if len(raw) < 3 {
+// e.g. "BG floor") names an element section of the background called
+// background (lower case), returning the element's name with the keyword's
+// original casing and surrounding whitespace stripped. The keyword match is
+// case-insensitive; the name itself keeps whatever casing the file used. A
+// header that is the keyword alone ("[BG]") is an element with no name, as
+// Ikemen GO reads it (src/stage.go:1190-1197, src/bgdef.go:55-64 @ 54d4148a).
+func bgElementName(raw, background string) (name string, ok bool) {
+	if strings.EqualFold(raw, background) {
+		return "", true
+	}
+	n := len(background)
+	if len(raw) <= n || !strings.EqualFold(raw[:n], background) {
 		return "", false
 	}
-	if !strings.EqualFold(raw[:2], "bg") {
+	if raw[n] != ' ' && raw[n] != '\t' {
 		return "", false
 	}
-	if raw[2] != ' ' && raw[2] != '\t' {
-		return "", false
+	return strings.TrimSpace(raw[n+1:]), true
+}
+
+// roundDefNumber reports whether lower is a "round<N>def" key, as Ikemen GO's
+// "^round[0-9]+def$" (src/stage.go:1266 @ 54d4148a), and reads N with atoi.
+func roundDefNumber(lower string) (round int, ok bool) {
+	digits, found := strings.CutPrefix(lower, "round")
+	if !found {
+		return 0, false
 	}
-	name = strings.TrimSpace(raw[3:])
-	if name == "" {
-		return "", false
+	digits, found = strings.CutSuffix(digits, "def")
+	if !found || digits == "" {
+		return 0, false
 	}
-	return name, true
+	for i := 0; i < len(digits); i++ {
+		if digits[i] < '0' || digits[i] > '9' {
+			return 0, false
+		}
+	}
+	return atoi(digits), true
+}
+
+// unquoteRoundDef removes the matching pair of single quotes LoadFile accepts
+// around a path, after the double quotes Parse already removed
+// (src/common.go:758-766 @ 54d4148a).
+func unquoteRoundDef(value string) string {
+	if len(value) >= 2 && value[0] == '\'' && value[len(value)-1] == '\'' {
+		return value[1 : len(value)-1]
+	}
+	return value
 }
 
 // parseCameraKey applies a single "[Camera]" section key=value pair to
@@ -974,22 +1040,15 @@ func stripStageComment(line string) string {
 	return strings.TrimSpace(line)
 }
 
-// parseStageKeyValueLine splits a "key = value" line on its first '=',
-// trimming whitespace from both sides and removing a matching pair of
-// surrounding double quotes from the value. ok is false if line has no '='
-// or an empty key. Ikemen GO splits every section as splitBGElementLine
-// does; moving the other sections to that rule is backlog item 031.
+// parseStageKeyValueLine splits a section line with splitStageLine and
+// removes a matching pair of surrounding double quotes from the value. ok is
+// false for a line Ikemen GO ignores: one with no name.
 func parseStageKeyValueLine(line string) (key, value string, ok bool) {
-	idx := strings.IndexByte(line, '=')
-	if idx == -1 {
+	key, value, ok = splitStageLine(line)
+	if !ok {
 		return "", "", false
 	}
-	key = strings.TrimSpace(line[:idx])
-	if key == "" {
-		return "", "", false
-	}
-	value = unquoteStage(strings.TrimSpace(line[idx+1:]))
-	return key, value, true
+	return key, unquoteStage(value), true
 }
 
 // unquoteStage removes a matching pair of surrounding double quotes from s,

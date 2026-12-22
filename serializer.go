@@ -157,6 +157,16 @@ func writeInfoSection(w io.Writer, s Stage) error {
 			return fmt.Errorf("stage: writing author: %w", err)
 		}
 	}
+	for _, def := range s.RoundDefs {
+		if _, err := fmt.Fprintf(w, "round%ddef = %s\n", def.Round, def.File); err != nil {
+			return fmt.Errorf("stage: writing round%ddef: %w", def.Round, err)
+		}
+	}
+	if s.RoundLoop {
+		if _, err := fmt.Fprintln(w, "roundloop = 1"); err != nil {
+			return fmt.Errorf("stage: writing roundloop: %w", err)
+		}
+	}
 	if _, err := fmt.Fprintln(w); err != nil {
 		return fmt.Errorf("stage: writing section separator: %w", err)
 	}

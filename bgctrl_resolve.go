@@ -151,6 +151,12 @@ func (sim *BGCtrlSimulation) rewind() {
 // StateAt returns the state of every element at tick, in element order. A
 // negative tick counts as 0 and a tick past maxBGCtrlTick as maxBGCtrlTick.
 func (sim *BGCtrlSimulation) StateAt(tick int) []BGLayerState {
+	return sim.StateInto(nil, tick)
+}
+
+// StateInto is StateAt writing into out, resized to the number of elements: a
+// caller that passes the previous result back allocates nothing.
+func (sim *BGCtrlSimulation) StateInto(out []BGLayerState, tick int) []BGLayerState {
 	tick = min(max(tick, 0), maxBGCtrlTick)
 	if tick < sim.tick {
 		sim.rewind()
@@ -160,11 +166,14 @@ func (sim *BGCtrlSimulation) StateAt(tick int) []BGLayerState {
 	}
 	copy(sim.scratch, sim.elements)
 	sim.runControllers(sim.scratch, tick)
-	states := make([]BGLayerState, len(sim.scratch))
-	for i := range sim.scratch {
-		states[i] = sim.scratch[i].state(sim.names[i])
+	if out == nil || cap(out) < len(sim.scratch) {
+		out = make([]BGLayerState, len(sim.scratch))
 	}
-	return states
+	out = out[:len(sim.scratch)]
+	for i := range sim.scratch {
+		out[i] = sim.scratch[i].state(sim.names[i])
+	}
+	return out
 }
 
 // step runs one tick: the controllers, then the movement of every element.

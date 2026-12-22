@@ -40,10 +40,10 @@ func scanBGCtrlSections(lines []string) []bgctrlGroup {
 				continue
 			}
 			inner := strings.TrimSpace(line[1 : len(line)-1])
-			if _, ok := bgElementName(inner); ok {
+			if _, ok := bgElementName(inner, stageBackgroundName); ok {
 				continue
 			}
-			kind, _, ok := bgCtrlHeader(inner)
+			kind, _, ok := bgCtrlHeader(inner, stageBackgroundName)
 			if !ok {
 				continue
 			}
@@ -129,6 +129,16 @@ func replaceValue(line, value string) string {
 		body, comment = body[:i], body[i:]
 	}
 	eq := strings.IndexByte(body, '=')
+	if eq < 0 {
+		// A line with no '=' ("value 1") is its name with an empty value:
+		// the text after the name is replaced by "= value".
+		name := strings.TrimRight(body[:strings.IndexAny(body+" ", " \t")], " \t")
+		gap := ""
+		if comment != "" {
+			gap = " "
+		}
+		return name + " = " + formatBGCtrlValue(value) + gap + comment + eol
+	}
 	region := body[eq+1:]
 	trimmed := strings.TrimSpace(region)
 	lead := region[:len(region)-len(strings.TrimLeft(region, " \t"))]

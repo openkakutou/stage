@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # A stage that names another one for each round
@@ -9,4 +9,7 @@ depends_on: []
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The keys are read as Ikemen GO reads them, and the item for the game is written
+- [x] The keys are read as Ikemen GO reads them, and the item for the game is written
+
+## Result
+`Stage.RoundDefs` and `Stage.RoundLoop`. The collection's `cvs2london.def` is refused by the real program as installed: it looks for its round files in `stages/`, and they are beside it (run on 2026-12-22). The game's part is game#144.

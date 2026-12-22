@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Background sections with any name prefix
@@ -10,6 +10,9 @@ Ikemen GO reads a background under any name: a stage uses `[BGDef]`, `[BG …]`,
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO compatibility.
 
 ## Acceptance Criteria
-- [ ] A call parses the background sections of a given name from a file, with its `[Begin Action]` animations, as Parse does for the "BG" name
-- [ ] A variant of ResolveBGCtrlState fills a caller's slice without allocating
-- [ ] `game` drops its header rename (its `renameBackground` shortcut)
+- [x] A call parses the background sections of a given name from a file, with its `[Begin Action]` animations, as Parse does for the "BG" name
+- [x] A variant of ResolveBGCtrlState fills a caller's slice without allocating
+- [x] `game` drops its header rename (its `renameBackground` shortcut)
+
+## Result
+`ParseBackground(r, name)` and `BGCtrlSimulation.StateInto`. In the collection 29 files (endings, intros, credits) name a background whose controllers the game's rename loses; the game's part is game#145.

@@ -20,6 +20,13 @@ type Stage struct {
 	// Author is the stage's author/creator (.def [Info] "author"). Empty
 	// when the source .def has no [Info] section, or omits the key.
 	Author string `json:"author"`
+	// RoundDefs are the stage files this stage names for the rounds of a match
+	// (.def [Info] "round<N>def", as Ikemen GO reads them: see RoundDef), in
+	// file order. Nil when it names none.
+	RoundDefs []RoundDef `json:"roundDefs"`
+	// RoundLoop is whether the rounds take the stage files in turn, whatever
+	// their number (.def [Info] "roundloop"); false when absent.
+	RoundLoop bool `json:"roundLoop"`
 	// MusicFile is the path to this stage's background music file
 	// (typically .mp3/.ogg), relative to the stage's own folder, the same
 	// convention BGdef.SpriteFile uses for the sprite sheet reference
@@ -68,4 +75,17 @@ type Stage struct {
 	// PlayerStarts holds where the fighters start a round and how they face
 	// (.def [PlayerInfo] "partnerspacing", "p1startx" and the like).
 	PlayerStarts PlayerStarts `json:"playerStarts"`
+}
+
+// RoundDef is one "round<N>def" key of a stage's "[Info]" section: the stage
+// file Ikemen GO loads for round N. It reads the key in the main stage only
+// and refuses the stage when a file cannot be loaded (src/stage.go:1264-1281
+// @ 54d4148a); the file is looked for next to the main stage file, then from
+// the content's root, then in its "data/" folder (SearchFile, src/common.go:
+// 646-757 @ 54d4148a), which is not done here.
+type RoundDef struct {
+	// Round is the number in the key, "round02def" being 2.
+	Round int `json:"round"`
+	// File is the value, its surrounding quotes removed, as written.
+	File string `json:"file"`
 }

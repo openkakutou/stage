@@ -59,19 +59,20 @@ const (
 )
 
 // bgCtrlHeader reports whether raw (a section header's trimmed inner text)
-// opens a "BGCtrlDef" or "BGCtrl" section, case-insensitively, returning the
-// section kind (sectionBGCtrlDef or sectionBGCtrl) and the optional trailing
-// name.
-func bgCtrlHeader(raw string) (kind, name string, ok bool) {
+// opens a controller group or a controller of the background called
+// background (lower case): "<background>CtrlDef" or "<background>Ctrl",
+// case-insensitively. It returns the section kind (sectionBGCtrlDef or
+// sectionBGCtrl) and the optional trailing name.
+func bgCtrlHeader(raw, background string) (kind, name string, ok bool) {
 	word := raw
 	rest := ""
 	if i := strings.IndexAny(raw, " \t"); i != -1 {
 		word, rest = raw[:i], strings.TrimSpace(raw[i+1:])
 	}
 	switch strings.ToLower(word) {
-	case sectionBGCtrlDef:
+	case background + "ctrldef":
 		return sectionBGCtrlDef, rest, true
-	case sectionBGCtrl:
+	case background + "ctrl":
 		return sectionBGCtrl, rest, true
 	}
 	return "", "", false

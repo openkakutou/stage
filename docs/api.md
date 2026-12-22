@@ -26,7 +26,7 @@ tolerated and ignored rather than rejected:
 
 | `.def` section | Populates |
 |---|---|
-| `[Info]` | `Name`, `Author` |
+| `[Info]` | `Name`, `Author`, `RoundDefs` (every `round<N>def` key, `^round[0-9]+def$`, as `{Round, File}` in file order, quotes `"` or `'` removed), `RoundLoop` (`roundloop`) |
 | `[Music]` | `MusicFile` (`bgmusic` key; any other key, e.g. `bgvolume`, is ignored) |
 | `[BGDef]` | `BGdef.SpriteFile`, `BGdef.ModelFile` |
 | `[StageInfo]` | `BGdef.LocalCoordWidth`/`LocalCoordHeight`/`ZOffset`/`XScale`/`YScale` |
@@ -61,14 +61,15 @@ engines accept both.
   but reads none of its other keys and draws nothing, so `Parse` leaves it at
   its defaults and does not validate those keys. A dummy or video element
   does not read `spriteno` or `actionno`.
-- Within a `[BG <name>]` section, only the first occurrence of a key is
-  read, key names matched case-insensitively, as Ikemen GO's
-  `IniSection.Parse` does: a later repeat is neither read nor validated, so
-  a malformed one does not fail `Parse`. A line is split as Ikemen GO splits
-  it — the name ends at the first `=`, space or tab, and a line with no `=`
-  (`layerno 1`) is an occurrence with an empty value. A key with an empty
-  value keeps its default. Other sections still split on the first `=` and
-  skip a line without one (backlog item 031).
+- In every section (`[Info]`, `[Camera]`, `[BGDef]`, `[BG <name>]`,
+  `[BGCtrl]`, …), only the first occurrence of a key is read, key names
+  matched case-insensitively, as Ikemen GO's `IniSection.Parse` does: a later
+  repeat is neither read nor validated, so a malformed one does not fail
+  `Parse`. A line is split as Ikemen GO splits it — the name ends at the first
+  `=`, space or tab, and a line with a space or tab but no `=` (`tension 10`)
+  is an occurrence with an empty value, so it hides a later `tension = 5`; a
+  line with neither is ignored. A key with an empty value keeps its default.
+  An edit of a `[BGCtrl]` line with no `=` is patched in place as `key = value`.
 - In every other section, `Parse` reads the first section of a name only
   (names matched case-insensitively) and, in it, the first occurrence of a
   key, as Ikemen GO does (`src/stage.go:1206-1214`, `IniSection.Parse`): a
@@ -115,6 +116,23 @@ engines accept both.
 - Comment lines (`;`, whole-line or trailing) are stripped before parsing.
 - A value may optionally be wrapped in double quotes, which are removed.
 - An empty input returns a zero-value `Stage` and a `nil` error.
+
+### A background under another name: `ParseBackground`
+
+```go
+func ParseBackground(r io.Reader, name string) (Stage, error)
+```
+
+Ikemen GO reads a background under any name (`loadBGDef`, src/bgdef.go:46-150
+@ 54d4148a): a storyboard scene with `bg.name = intro` has `[IntroDef]`,
+`[Intro <name>]`, `[IntroCtrlDef <name>]`, `[IntroCtrl <n>]`.
+`ParseBackground` reads exactly what `Parse` reads (which is
+`ParseBackground(r, "bg")`) with those names, matched case-insensitively, and
+the `[Begin Action N]` blocks; the sections of another name (`[BG ...]` for
+`intro`) are left out. A section header that is the name alone (`[BG]`,
+`[Intro]`) is an element with an empty `Name`, as in Ikemen GO. An empty name
+is an error. The sections `[Info]`, `[Camera]` and the others are read as
+`Parse` reads them.
 
 ### Errors
 
@@ -450,6 +468,7 @@ func ResolveBGCtrlState(s Stage, tick int) []BGLayerState
 
 func NewBGCtrlSimulation(s Stage) *BGCtrlSimulation
 func (sim *BGCtrlSimulation) StateAt(tick int) []BGLayerState
+func (sim *BGCtrlSimulation) StateInto(out []BGLayerState, tick int) []BGLayerState
 ```
 
 Returns, per element of `s.Elements` (same order), the state its `BGCtrl`
@@ -476,6 +495,8 @@ cannot be computed from the tick alone: it is played from tick 0.
   same stage, under a load of about 6), on an earlier tick it starts again from
   0. A player of successive ticks keeps one simulation per stage; it keeps no
   reference to `s`. Not safe for concurrent use.
+- `StateInto` is `StateAt` writing into `out`, resized to the number of
+  elements: a caller that passes the previous result back allocates nothing.
 - A tick below 0 counts as 0 and a tick above 262144 (about 1.2 hours at 60
   ticks a second) as 262144, so that a huge tick does not hang the caller (the
   simulation of 1048576 ticks took 3.5 s on the stage above under a heavy load,

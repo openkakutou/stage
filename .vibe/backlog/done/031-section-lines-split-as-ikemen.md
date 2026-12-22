@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Every section's lines split as Ikemen GO splits them
@@ -12,6 +12,9 @@ Found by the review of item 028 (2026-12-14).
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO compatibility; Ikemen GO is the reference.
 
 ## Acceptance Criteria
-- [ ] Every section's lines are split by one rule, Ikemen GO's (cited)
-- [ ] A repeated key in any section is read from its first occurrence, as Ikemen GO does
-- [ ] A corpus scan counts how many real stages this changes; unmodified saves stay byte-exact
+- [x] Every section's lines are split by one rule, Ikemen GO's (cited)
+- [x] A repeated key in any section is read from its first occurrence, as Ikemen GO does
+- [x] A corpus scan counts how many real stages this changes; unmodified saves stay byte-exact
+
+## Result
+Every section's lines are split by Ikemen GO's rule, and a line with no `=` counts as an empty value. No stage file of the collection changes.

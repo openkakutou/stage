@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-22
+
+### Added
+- `ParseBackground` reads a background under any name, as a storyboard scene names its own; `BGCtrlSimulation.StateInto` fills a slice of the caller's.
+- The stage files a stage names for its later rounds (`round2def` and the like, `roundloop`) are read and saved.
+
+### Changed
+- An unnamed `[BG]` section is a layer, as in Ikemen GO; it was skipped.
+
+### Fixed
+- The lines of every section are cut as Ikemen GO cuts them: a name ends at the first space, and a line with no `=` counts as an empty value.
+
 ## [0.30.0] - 2026-12-22
 
 ### Added
@@ -270,7 +282,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/openkakutou/stage/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/openkakutou/stage/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/openkakutou/stage/compare/v0.28.1...v0.29.0
 [0.28.1]: https://github.com/openkakutou/stage/compare/v0.28.0...v0.28.1
