@@ -37,6 +37,7 @@ func main() {
 		"loadSpriteSheet":        js.FuncOf(loadSpriteSheet),
 		"resolveBGCtrlState":     js.FuncOf(resolveBGCtrlState),
 		"resolveBGBlends":        js.FuncOf(resolveBGBlends),
+		"placeBGElements":        js.FuncOf(placeBGElements),
 	}))
 
 	// Registering js.FuncOf callbacks does not keep the Go runtime alive on
@@ -186,7 +187,8 @@ type animationFrameRequest struct {
 // matches that element's ActionNumber.
 //
 // Returns { sprites, error }: on success sprites is an array of
-// { group, image } sprite references, same order and length as the input
+// { group, image, offsetX, offsetY, flipH, flipV } sprite references with the
+// frame's offset and flips, same order and length as the input
 // requests — a request with a null/malformed animation resolves to the
 // blank sentinel { group: -1, image: -1 } (mirrors stage.ResolveAnimationFrame's
 // own "never panics, always returns a SpriteRef" contract) rather than
@@ -215,8 +217,11 @@ func resolveAnimationFrames(this js.Value, args []js.Value) any {
 		if req.Animation != nil {
 			anim = *req.Animation
 		}
-		sprite := stage.ResolveAnimationFrame(anim, req.ElapsedTicks)
-		sprites[i] = map[string]any{"group": sprite.Group, "image": sprite.Image}
+		frame := stage.ResolveBGAnimFrame(anim, req.ElapsedTicks)
+		sprites[i] = map[string]any{
+			"group": frame.Sprite.Group, "image": frame.Sprite.Image,
+			"offsetX": frame.OffsetX, "offsetY": frame.OffsetY, "flipH": frame.FlipH, "flipV": frame.FlipV,
+		}
 	}
 
 	return resolveAnimationFramesResult(sprites, nil)
@@ -488,4 +493,58 @@ func resolveBGBlendsResult(blends []any, err error) map[string]any {
 		return map[string]any{"blends": nil, "error": err.Error()}
 	}
 	return map[string]any{"blends": blends, "error": nil}
+}
+
+// placeRequest is placeBGElements's input: a stage (same shape as load's
+// stage), the tick, the camera and the view, and the sprite each element shows
+// at the tick, in element order.
+type placeRequest struct {
+	Stage   stage.Stage      `json:"stage"`
+	Tick    int              `json:"tick"`
+	Camera  stage.BGCamera   `json:"camera"`
+	View    stage.BGView     `json:"view"`
+	Sprites []stage.BGSprite `json:"sprites"`
+}
+
+// placeBGElements is OpenKakutouStage.placeBGElements(requestJSON) as seen
+// from JS: requestJSON is a JSON { stage, tick, camera, view, sprites } object
+// (see placeRequest). It resolves the elements' controller state at the tick
+// and returns { placements, error }: placements has one stage.BGPlacement per
+// element, in element order, all in one call; error is only set (placements
+// null) when requestJSON cannot be parsed or the argument count is wrong.
+// Never throws.
+func placeBGElements(this js.Value, args []js.Value) any {
+	defer func() {
+		// See load's identical recover().
+		recover()
+	}()
+
+	if len(args) != 1 {
+		return placeBGElementsResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElements: expected 1 argument (requestJSON), got %d", len(args)))
+	}
+	var req placeRequest
+	if err := json.Unmarshal([]byte(args[0].String()), &req); err != nil {
+		return placeBGElementsResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElements: requestJSON: %w", err))
+	}
+	states := stage.ResolveBGCtrlState(req.Stage, req.Tick)
+	placed := stage.PlaceBGElements(&req.Stage, states, req.Sprites, req.Camera, req.View, nil)
+	// Round-trip through JSON so BGPlacement's struct tags stay the single
+	// list of fields (js.ValueOf cannot take a struct).
+	data, err := json.Marshal(placed)
+	if err != nil {
+		return placeBGElementsResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElements: encoding placements: %w", err))
+	}
+	var rows []any
+	if err := json.Unmarshal(data, &rows); err != nil {
+		return placeBGElementsResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElements: decoding placements: %w", err))
+	}
+	return placeBGElementsResult(rows, nil)
+}
+
+// placeBGElementsResult builds the { placements, error } return shape.
+func placeBGElementsResult(placements []any, err error) map[string]any {
+	if err != nil {
+		return map[string]any{"placements": nil, "error": err.Error()}
+	}
+	return map[string]any{"placements": placements, "error": nil}
 }

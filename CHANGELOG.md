@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-22
+
+### Added
+- The library says where each layer is drawn for a camera, its zoom and a moment: `PlaceBGElements`, and `placeBGElements` in the web build, with the size, the repeats, the slope of a parallax layer and the clipping window, as Ikemen GO draws them. The 26 real stages without a 3D model come out in the same place as in Ikemen GO.
+- `ResolveBGAnimFrame` gives a frame whole, with its offset and its flips.
+- Read and saved: a stage's `hires`, a layer's `zoomdelta`, `velocity`, `sin.x`, `sin.y`, a parallax layer's `width`, and the offset and flips of an animated layer's frames.
+
+### Changed
+- A layer's own `velocity` and sine movement count in `ResolveBGCtrlState`.
+
+### Fixed
+- A single value in `tile` or `tilespacing` repeats the layer sideways only, as in Ikemen GO: the trees of Otherworldly Forest were repeated up the sky.
+
+### Removed
+- `ResolveParallaxPosition`, which nothing used and which ignored most of the rule: use `PlaceBGElement`.
+
 ## [0.27.0] - 2026-12-22
 
 ### Fixed
@@ -231,7 +247,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/openkakutou/stage/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/openkakutou/stage/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/openkakutou/stage/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/openkakutou/stage/compare/v0.24.0...v0.25.0

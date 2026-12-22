@@ -138,6 +138,28 @@ type BGElement struct {
 	// camera height (.def BG element "yscaledelta", stage.go:448); 0 when
 	// absent. Read for a parallax element only, next to YScaleStart.
 	YScaleDelta float64 `json:"yScaleDelta"`
+	// WidthTop and WidthBottom are a parallax element's width in stage units
+	// at its top and bottom edges (.def BG element "width", stage.go:442). 0
+	// when absent: the sprite's own width is then scaled by XScaleTop and
+	// XScaleBottom. Read for a parallax element only.
+	WidthTop    int `json:"widthTop"`
+	WidthBottom int `json:"widthBottom"`
+	// ZoomDelta is how much of the camera's zoom the element follows, per
+	// axis (.def BG element "zoomdelta", stage.go:373-378): 1 follows it as
+	// the camera does, 0 not at all. nil when the key is absent, which Ikemen
+	// GO reads as 1,1 (stage.go:177), not as the element's delta. A missing
+	// second value repeats the first.
+	ZoomDelta *[2]float64 `json:"zoomDelta"`
+	// VelocityX and VelocityY are the element's own starting velocity, in
+	// stage units per tick (.def BG element "velocity", stage.go:503): the
+	// element moves by it every tick, as a "velset" controller would move it.
+	VelocityX float64 `json:"velocityX"`
+	VelocityY float64 `json:"velocityY"`
+	// SinX and SinY are the element's own sine movement on each axis (.def BG
+	// element "sin.x" and "sin.y", stage.go:504-526). nil when the key is
+	// absent.
+	SinX *BGSine `json:"sinX"`
+	SinY *BGSine `json:"sinY"`
 	// Window is the rectangle (x1, y1, x2, y2, inclusive, in the stage's
 	// localcoord units) the element is clipped to (.def BG element "window",
 	// stage.go:471-472). nil when absent or given fewer than four values, which
@@ -161,6 +183,16 @@ type BGElement struct {
 	// absent. Ikemen GO reads it for a layer that draws a single sprite only:
 	// non-zero makes palette index 0 transparent (stage.go:331-337).
 	Mask *int `json:"mask"`
+}
+
+// BGSine is a sine movement: the element is moved by Radius times the sine of
+// a angle that goes round once every LoopTime ticks, from Phase degrees
+// (.def BG element "sin.x" and "sin.y" = radius, looptime, phase). A LoopTime
+// of 0 or less gives no movement.
+type BGSine struct {
+	Radius   float64 `json:"radius"`
+	LoopTime int     `json:"loopTime"`
+	Phase    float64 `json:"phase"`
 }
 
 // DefaultYScaleStart is the vertical scale reference Ikemen GO gives a

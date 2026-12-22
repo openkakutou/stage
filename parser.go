@@ -282,10 +282,14 @@ func Parse(r io.Reader) (Stage, error) {
 				readInts(value, &stage.BGdef.ZOffset)
 			case strings.EqualFold(key, "zoffsetlink"):
 				readOptionalInt(value, &stage.BGdef.ZOffsetLink)
+			case strings.EqualFold(key, "hires"):
+				readBool(value, &stage.BGdef.Hires)
 			case strings.EqualFold(key, "xscale"):
 				readFloats(value, &stage.BGdef.XScale)
+				stage.BGdef.XScaleWritten = true
 			case strings.EqualFold(key, "yscale"):
 				readFloats(value, &stage.BGdef.YScale)
+				stage.BGdef.YScaleWritten = true
 			}
 		case "camera":
 			parseCameraKey(&stage, key, value)
@@ -326,6 +330,9 @@ func Parse(r io.Reader) (Stage, error) {
 	stage.Elements = elements
 	stage.Written3D.ModelSection = seenSections["model"]
 	applyModelDefaults(&stage)
+	if !stage.BGdef.Hires {
+		stage.BGdef.XScaleWritten, stage.BGdef.YScaleWritten = false, false
+	}
 	stage.BGdef.ResolvedZOffset = resolveZOffset(stage)
 
 	return stage, nil
@@ -742,14 +749,8 @@ func parseBGElementKey(el *BGElement, key, value string) {
 		readFloatsForStage(value, &el.DeltaX, &el.DeltaY)
 	case strings.EqualFold(key, "tile"):
 		readIntsForStage(value, &el.TileX, &el.TileY)
-		if !strings.Contains(value, ",") {
-			el.TileY = el.TileX
-		}
 	case strings.EqualFold(key, "tilespacing"):
 		readInts(value, &el.TileSpacingX, &el.TileSpacingY)
-		if !strings.Contains(value, ",") {
-			el.TileSpacingY = el.TileSpacingX
-		}
 	case strings.EqualFold(key, "scalestart"):
 		readFloatsForStage(value, &el.ScaleStartX, &el.ScaleStartY)
 	case strings.EqualFold(key, "scaledelta"):
@@ -760,6 +761,16 @@ func parseBGElementKey(el *BGElement, key, value string) {
 		readOptionalFloat(value, &el.YScaleStart)
 	case strings.EqualFold(key, "yscaledelta") && el.Type == BGElementParallax:
 		readFloats(value, &el.YScaleDelta)
+	case strings.EqualFold(key, "width") && el.Type == BGElementParallax:
+		readIntsForStage(value, &el.WidthTop, &el.WidthBottom)
+	case strings.EqualFold(key, "zoomdelta"):
+		readZoomDelta(value, el)
+	case strings.EqualFold(key, "velocity"):
+		readFloatsForStage(value, &el.VelocityX, &el.VelocityY)
+	case strings.EqualFold(key, "sin.x"):
+		el.SinX = readSine(value)
+	case strings.EqualFold(key, "sin.y"):
+		el.SinY = readSine(value)
 	case strings.EqualFold(key, "window"):
 		readWindow(value, &el.Window)
 	case strings.EqualFold(key, "windowdelta"):
@@ -772,6 +783,28 @@ func parseBGElementKey(el *BGElement, key, value string) {
 		readInts(value, &mask)
 		el.Mask = &mask
 	}
+}
+
+// readSine reads a "sin.x" or "sin.y" value as Ikemen GO does: the radius and
+// the phase as floats and the loop time as an integer, a missing one being 0
+// (src/stage.go:504-526 @ 54d4148a).
+func readSine(value string) *BGSine {
+	sine := BGSine{}
+	readFloatsForStage(value, &sine.Radius, new(float64), &sine.Phase)
+	readIntsForStage(value, new(int), &sine.LoopTime)
+	return &sine
+}
+
+// readZoomDelta reads a "zoomdelta" value from Ikemen GO's default of 1 for
+// the first value; a second value that is absent or blank repeats the first
+// (src/stage.go:373-378 @ 54d4148a).
+func readZoomDelta(value string, el *BGElement) {
+	first, second := 1.0, math.NaN()
+	readFloatsForStage(value, &first, &second)
+	if math.IsNaN(second) {
+		second = first
+	}
+	el.ZoomDelta = &[2]float64{first, second}
 }
 
 // defaultWindow is the rectangle an element has without a "window" key
@@ -804,8 +837,7 @@ func readWindow(value string, out **[4]int) {
 // int(start y * YScale) of the first element whose ID equals it
 // (stage.go:1749-1761). shortcut: "positionlink" is not modeled, so a
 // linked element's start is not offset by the element it is position-linked
-// to; "hires" is not modeled either, where Ikemen GO doubles the scale used
-// here.
+// to.
 func resolveZOffset(stage Stage) int {
 	bgdef := stage.BGdef
 	ground := bgdef.ZOffset
@@ -820,7 +852,8 @@ func resolveZOffset(stage Stage) int {
 	}
 	for _, el := range stage.Elements {
 		if el.ID == *bgdef.ZOffsetLink {
-			return ground + int(float64(el.StartY)*bgdef.YScale)
+			_, scaleY := bgdef.DrawScale()
+			return ground + int(float64(el.StartY)*scaleY)
 		}
 	}
 	return ground
@@ -885,9 +918,10 @@ func startsAsFrameLine(line string) bool {
 // underlying ".air"-syntax "group,image,x,y,time[,flip[,blend]]" shape
 // character/air's own frame lines use (this repo cannot depend on
 // character, so this is a small, local reimplementation covering only what
-// BGAnimFrame models). x/y/flip, if present, are not stored; the blend (seventh field) is -- see
-// .vibe/decisions/006. Group, image and time are read with Atoi, so a blank
-// or trailing-text field never fails (ReadAnimFrame, anim.go:45-70 @
+// BGAnimFrame models): x, y, the H and V flip letters and the blend (seventh
+// field) -- see .vibe/decisions/006. Any other flip letter is ignored, where
+// Ikemen GO reports an error. Group, image, x, y and time are read with Atoi,
+// so a blank or trailing-text field never fails (ReadAnimFrame, anim.go:45-70 @
 // 54d4148a); only fewer than 5 fields does.
 func parseBGAnimFrameLine(line string) (BGAnimFrame, error) {
 	fields := strings.Split(line, ",")
@@ -895,7 +929,12 @@ func parseBGAnimFrameLine(line string) (BGAnimFrame, error) {
 		return BGAnimFrame{}, fmt.Errorf("malformed frame line %q: expected at least 5 comma-separated fields", line)
 	}
 	sprite := SpriteRef{Group: atoi(fields[0]), Image: atoi(fields[1])}
-	frame := BGAnimFrame{Sprite: sprite, Time: atoi(fields[4])}
+	frame := BGAnimFrame{Sprite: sprite, Time: atoi(fields[4]), OffsetX: atoi(fields[2]), OffsetY: atoi(fields[3])}
+	if len(fields) > 5 {
+		flips := strings.ToUpper(fields[5])
+		frame.FlipH = strings.Contains(flips, "H")
+		frame.FlipV = strings.Contains(flips, "V")
+	}
 	if len(fields) > 6 {
 		frame.Blend = strings.TrimSpace(fields[6])
 	}

@@ -45,6 +45,11 @@ type BGLayerState struct {
 //   - Controllers that have fired are folded in chronological order of
 //     their last firing tick, file order breaking ties, so the latest one
 //     wins for an attribute. Groups are folded in file order.
+//   - An element's own "velocity", "sin.x" and "sin.y" keys move it from the
+//     first tick, under the controllers' effects (stage.go:40-61, 503-526).
+//     shortcut: a velset or veladd controller does not replace the own
+//     velocity: the two add up; no stage of the quick-versus collection has
+//     both.
 //   - Handled types: visible, enabled (also spelled "enable", as the vendored
 //     fixture does), posset, posadd, velset, veladd, anim, sinx, siny (see
 //     sineWave). A blank or missing value reads as 0, as in Ikemen GO
@@ -56,8 +61,9 @@ func ResolveBGCtrlState(s Stage, tick int) []BGLayerState {
 	}
 	for i, el := range s.Elements {
 		st := BGLayerState{Name: el.Name, Visible: true, Enabled: true, AnimAction: -1}
-		var dx, dy float64
-		var sines [2]sineWave
+		// The element's own velocity and sine are there from the first tick.
+		dx, dy := el.VelocityX*float64(tick), el.VelocityY*float64(tick)
+		sines := ownSines(el, tick)
 		for _, g := range s.BGCtrlDefs {
 			eff := resolveGroup(&st, g, el.ID, tick)
 			dx += eff.dx
@@ -77,6 +83,24 @@ func ResolveBGCtrlState(s Stage, tick int) []BGLayerState {
 		states[i] = st
 	}
 	return states
+}
+
+// ownSines is the sine movement the element's own "sin.x" and "sin.y" give at
+// the tick, which a controller's later sine replaces (stage.go:40-61, 504-526).
+// The phase is in degrees, the start time the fraction of the loop it makes.
+func ownSines(el BGElement, tick int) [2]sineWave {
+	var waves [2]sineWave
+	for axis, sine := range []*BGSine{el.SinX, el.SinY} {
+		if sine == nil || sine.LoopTime <= 0 {
+			continue
+		}
+		start := int(float32(sine.Phase)*float32(sine.LoopTime)/360) % sine.LoopTime
+		if start < 0 {
+			start += sine.LoopTime
+		}
+		waves[axis] = sineWave{set: true, amp: sine.Radius, period: sine.LoopTime, start: start, elapsed: tick}
+	}
+	return waves
 }
 
 // finite clamps an overflowed offset to ±MaxFloat64 (NaN to 0), so the result

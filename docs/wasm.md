@@ -108,6 +108,36 @@ per BG element (`animAction` is `-1` when not overridden); `error` is set
 (and `states` null) only for unparsable JSON or a wrong argument count.
 Never throws. Rules: [decision 012](../.vibe/decisions/012-resolve-bgctrl-state-timing-and-targeting.md) [decision 014](../.vibe/decisions/014-bgctrl-ctrlid-lists-and-sine-controllers.md) and [decision 016](../.vibe/decisions/016-bgctrl-time-windows-as-ikemen-go.md).
 
+### Placing the layers
+
+```js
+globalThis.OpenKakutouStage.placeBGElements(requestJSON)
+```
+
+`requestJSON` is `{ "stage": <load's stage>, "tick": int, "camera": { x, y, zoom },
+"view": { width, height }, "sprites": [{ width, height, axisX, axisY, offsetX, offsetY, flipH, flipV }, ...] }`;
+`sprites` has one entry per element, in element order (the sprite it shows at
+the tick: `resolveAnimationFrames` for an action, giving the frame's offset and
+flips, then the size and axis from `loadSpriteSheet`); an element without an entry is not drawn. Returns
+`{ placements, error }`: `placements` has one `{ drawn, x, y, width, height,
+bottomX, bottomWidth, firstX, countX, stepX, bottomStepX, firstY, countY,
+stepY, clipX, clipY, clipW, clipH }` per element, in element order, in the
+view's pixels (`stage.PlaceBGElements`, see [docs/api.md](api.md#placebgelement-and-placebgelements)
+for every field and the camera's meaning); `error` is set (and `placements`
+null) only for unparsable JSON or a wrong argument count. Never throws.
+
+```js
+const r = OpenKakutouStage.placeBGElements(JSON.stringify({
+  stage, tick, camera: { x: camX, y: camY, zoom }, view: { width: 320, height: 240 }, sprites,
+}));
+for (const [i, p] of r.placements.entries()) {
+  if (!p.drawn) continue;
+  for (let j = p.firstY; j < p.firstY + p.countY; j++)
+    for (let k = p.firstX; k < p.firstX + p.countX; k++)
+      drawSprite(i, p.x + k * p.stepX, p.y + j * p.stepY, p.width, p.height, p); // clip to p.clip*
+}
+```
+
 ### Resolving layer transparency
 
 ```js
@@ -146,8 +176,9 @@ every animation frame (see
   `elapsedTicks` is how far into playback that element currently is.
 - **Return value**: always a plain object `{ sprites, error }`, exactly
   one field non-`null`:
-  - `sprites` — an array of `{ group, image }` sprite references, same
-    length and order as the input requests. A request whose `animation`
+  - `sprites` — an array of `{ group, image, offsetX, offsetY, flipH, flipV }`
+    sprite references (the frame's offset and flips go into `placeBGElements`'s
+    `sprites`), same length and order as the input requests. A request whose `animation`
     is `null`, empty, or otherwise malformed resolves to the blank
     sentinel `{ group: -1, image: -1 }` rather than failing that entry or
     the whole call — mirrors `ResolveAnimationFrame`'s own "never panics"
@@ -281,7 +312,7 @@ for (const result of results) {
 `cmd/wasm/smoke.mjs` is a Node.js harness that loads a built module the
 same way a browser would (via `wasm_exec.js`) and exercises both the
 nominal path and error paths for `load`, `save`, `resolveAnimationFrames`,
-`resolveSprites`, `resolveBGBlends` and `resolveBGCtrlState` — the closest thing to `go test` this file has, since
+`resolveSprites`, `resolveBGBlends`, `placeBGElements` and `resolveBGCtrlState` — the closest thing to `go test` this file has, since
 `syscall/js` code cannot run under the plain Go toolchain:
 
 ```sh

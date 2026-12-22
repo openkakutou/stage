@@ -807,7 +807,8 @@ func TestParse_RealCtrlIDListStage_ReadsTheListGroup(t *testing.T) {
 // Tick 35: sin(2*pi*35/420) = sin(pi/6) = 0.5, so 8*0.5 = 4.
 // Tick 105: sin(2*pi*105/420) = sin(pi/2) = 1, so 8.
 // Only the list group is kept, so no other group's velocity or position
-// controller moves the elements.
+// controller moves the elements; the clouds' own "velocity" key does, on x,
+// by velocity * tick (stage.go:40-61).
 func TestResolveBGCtrlState_RealCtrlIDListStage_ShakesOnlyListedElements(t *testing.T) {
 	s := parseRealSinStage(t)
 	s.BGCtrlDefs = s.BGCtrlDefs[:1]
@@ -820,9 +821,10 @@ func TestResolveBGCtrlState_RealCtrlIDListStage_ShakesOnlyListedElements(t *test
 			if id := s.Elements[i].ID; id == 7 || id == 8 {
 				want = c.want
 			}
-			if math.Abs(st.OffsetY-want) > 1e-6 || st.OffsetX != 0 {
-				t.Errorf("tick %d, element %q (id %d): offset = (%v, %v), want (0, %v)",
-					c.tick, st.Name, s.Elements[i].ID, st.OffsetX, st.OffsetY, want)
+			wantX := s.Elements[i].VelocityX * float64(c.tick)
+			if math.Abs(st.OffsetY-want) > 1e-6 || st.OffsetX != wantX {
+				t.Errorf("tick %d, element %q (id %d): offset = (%v, %v), want (%v, %v)",
+					c.tick, st.Name, s.Elements[i].ID, st.OffsetX, st.OffsetY, wantX, want)
 			}
 		}
 	}

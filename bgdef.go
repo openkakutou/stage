@@ -174,6 +174,39 @@ type BGdef struct {
 	// built directly rather than through Parse.
 	XScale float64 `json:"xScale"`
 	YScale float64 `json:"yScale"`
+	// XScaleWritten and YScaleWritten are whether the key was written, for a
+	// hires stage only (Parse leaves them false for any other): Ikemen GO
+	// doubles a written scale for a hires stage, and not an absent one
+	// (src/stage.go:1296-1307 @ 54d4148a). An editor that sets XScale or
+	// YScale of a hires stage sets the flag with it; Serialize omits the key of
+	// a hires stage while it is false, so that a save does not double the
+	// scale.
+	XScaleWritten bool `json:"xScaleWritten"`
+	YScaleWritten bool `json:"yScaleWritten"`
+	// Hires is [StageInfo] "hires" (stage.go:1291): the art is drawn at half
+	// its size, and a written XScale and YScale count twice. See DrawScale.
+	Hires bool `json:"hires"`
+}
+
+// DrawScale is the horizontal and vertical factor Ikemen GO draws the stage's
+// art at: XScale and YScale, each doubled for a hires stage when written
+// (src/stage.go:1296-1307 @ 54d4148a). A BGdef built in code without them
+// reads as 1.
+func (b BGdef) DrawScale() (x, y float64) {
+	x, y = b.XScale, b.YScale
+	if x == 0 {
+		x = 1
+	}
+	if y == 0 {
+		y = 1
+	}
+	if b.Hires && b.XScaleWritten {
+		x *= 2
+	}
+	if b.Hires && b.YScaleWritten {
+		y *= 2
+	}
+	return x, y
 }
 
 // Ikemen GO's defaults for a model stage's absent keys (camera.go:91 and

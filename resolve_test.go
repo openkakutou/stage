@@ -2,56 +2,6 @@ package stage
 
 import "testing"
 
-func TestResolveParallaxPosition_MovesByDeltaTimesCameraOffset(t *testing.T) {
-	// delta = 1,1: the element scrolls one pixel for every pixel of camera
-	// movement, per MUGEN's own documented delta definition.
-	element := BGElement{StartX: 100, StartY: 50, DeltaX: 1, DeltaY: 1}
-
-	x, y := ResolveParallaxPosition(element, 30, 10)
-
-	if x != 130 || y != 60 {
-		t.Errorf("expected (130, 60), got (%v, %v)", x, y)
-	}
-}
-
-func TestResolveParallaxPosition_ScalesByFractionalDeltaForDepthIllusion(t *testing.T) {
-	// A far-away layer scrolls slower than the camera (delta below 1).
-	element := BGElement{StartX: 0, StartY: 0, DeltaX: 0.5, DeltaY: 0.25}
-
-	x, y := ResolveParallaxPosition(element, 40, 40)
-
-	if x != 20 || y != 10 {
-		t.Errorf("expected (20, 10), got (%v, %v)", x, y)
-	}
-}
-
-func TestResolveParallaxPosition_ZeroDeltaStaysFixedOnScreenRegardlessOfCamera(t *testing.T) {
-	// delta = 0,0: the element never scrolls, e.g. a distant sky layer.
-	element := BGElement{StartX: 200, StartY: 80, DeltaX: 0, DeltaY: 0}
-
-	x1, y1 := ResolveParallaxPosition(element, 0, 0)
-	x2, y2 := ResolveParallaxPosition(element, 500, -500)
-
-	if x1 != x2 || y1 != y2 {
-		t.Errorf("expected the same position regardless of camera movement, got (%v,%v) and (%v,%v)", x1, y1, x2, y2)
-	}
-	if x1 != 200 || y1 != 80 {
-		t.Errorf("expected (200, 80), got (%v, %v)", x1, y1)
-	}
-}
-
-func TestResolveParallaxPosition_NegativeDeltaScrollsOppositeTheCamera(t *testing.T) {
-	// The .def format allows a negative delta; it is not this function's job
-	// to reject it, only to apply the documented formula.
-	element := BGElement{StartX: 0, StartY: 0, DeltaX: -1, DeltaY: 0}
-
-	x, _ := ResolveParallaxPosition(element, 15, 0)
-
-	if x != -15 {
-		t.Errorf("expected -15, got %v", x)
-	}
-}
-
 func TestResolveAnimationFrame_ReturnsFirstFrameAtZeroElapsedTime(t *testing.T) {
 	anim := BGAnimation{Frames: []BGAnimFrame{
 		{Sprite: SpriteRef{Group: 1, Image: 0}, Time: 10},

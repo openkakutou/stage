@@ -6,7 +6,7 @@ A single background layer of a stage — a static sprite, a depth-scrolling (par
 _Sources: `bg_element.go`_
 
 ## Parallax
-A BG element whose scroll speed is a fraction of the camera's own movement, so it appears to sit farther away than layers that scroll at full speed — the classic depth illusion in a 2D background. Expressed as the element's `DeltaX`/`DeltaY` scroll ratio; `ResolveParallaxPosition` computes the resulting on-screen position from a given camera position.
+A BG element whose scroll speed is a fraction of the camera's own movement, so it appears to sit farther away than layers that scroll at full speed — the classic depth illusion in a 2D background. Expressed as the element's `DeltaX`/`DeltaY` scroll ratio; `PlaceBGElement` computes the resulting on-screen position, scale and tiles from a given camera position.
 _Sources: `bg_element.go`, `animation.go`_
 
 ## BG animation

@@ -52,7 +52,7 @@ func TestParse_RealMugenOnlyFixture_DecodesCorrectly(t *testing.T) {
 	// Both real elements write "tilespacing = 1, 0" — the documented pair
 	// form, distinct from the single-value shorthand another real fixture
 	// needed this item's own tolerance fix for (see
-	// TestParse_TileSpacingSingleValue_AppliesToBothAxes in parser_test.go).
+	// TestParse_TileSpacingSingleValue_SetsXOnly in parser_test.go).
 	if s.Elements[0].TileSpacingX != 1 || s.Elements[0].TileSpacingY != 0 {
 		t.Errorf("expected first element's TileSpacingX/Y 1/0, got %d/%d", s.Elements[0].TileSpacingX, s.Elements[0].TileSpacingY)
 	}

@@ -7,6 +7,15 @@ package stage
 type BGAnimFrame struct {
 	Sprite SpriteRef `json:"sprite"`
 	Time   int       `json:"time"`
+	// OffsetX and OffsetY are the frame's x and y, the third and fourth
+	// fields as written, in the sprite's pixels: they move the sprite's axis
+	// (anim.go:1083-1094 @ 54d4148a). FlipH and FlipV are the "H" and "V"
+	// letters of the sixth field, which mirror the sprite about its axis
+	// (anim.go:75-87).
+	OffsetX int  `json:"offsetX"`
+	OffsetY int  `json:"offsetY"`
+	FlipH   bool `json:"flipH"`
+	FlipV   bool `json:"flipV"`
 	// Blend is the frame's transparency field as written, the seventh of
 	// "group,image,x,y,time,flip,blend" (for example "A", "AS128D64", "SS");
 	// empty when absent. ResolveBGBlend reads it.
@@ -44,23 +53,6 @@ func (ref SpriteRef) IsBlank() bool {
 	return ref.Group < 0 || ref.Image < 0
 }
 
-// ResolveParallaxPosition computes a BG element's effective on-screen
-// position given the camera's current position, per MUGEN's own delta
-// definition: "how many pixels the background element should scroll for
-// each pixel of camera movement" — i.e. the element's position is offset
-// from its configured start by cameraPosition scaled by its delta. A delta
-// of 0 keeps the element fixed on screen regardless of camera movement; a
-// delta of 1 scrolls it exactly with the camera; fractional deltas below 1
-// scroll it more slowly than the camera for the classic depth illusion.
-// This formula applies uniformly regardless of element.Type — a
-// non-parallax element simply carries whatever Delta its .def declares
-// (defaulting to 1,1 if unset by Parse).
-func ResolveParallaxPosition(element BGElement, cameraX, cameraY float64) (x, y float64) {
-	x = float64(element.StartX) + cameraX*element.DeltaX
-	y = float64(element.StartY) + cameraY*element.DeltaY
-	return x, y
-}
-
 // ResolveAnimationFrame returns the sprite an animated BG element should
 // currently show, elapsedTicks after its animation started, honoring
 // anim.LoopStart the same way air.Animation's own LoopStart does: once the
@@ -80,6 +72,13 @@ func ResolveParallaxPosition(element BGElement, cameraX, cameraY float64) (x, y 
 // loop) all resolve to the blank "no sprite" sentinel instead.
 func ResolveAnimationFrame(anim BGAnimation, elapsedTicks int) SpriteRef {
 	return resolveFrame(anim, elapsedTicks).Sprite
+}
+
+// ResolveBGAnimFrame is ResolveAnimationFrame returning the whole frame: its
+// offset, flips and blend as well as its sprite. A malformed or empty
+// animation gives a frame with the blank sprite.
+func ResolveBGAnimFrame(anim BGAnimation, elapsedTicks int) BGAnimFrame {
+	return resolveFrame(anim, elapsedTicks)
 }
 
 // blankFrame is the frame resolveFrame falls back to.

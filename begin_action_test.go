@@ -23,7 +23,7 @@ func TestParse_BeginActionBlock_PopulatesAnimationsMap(t *testing.T) {
 	}
 	want := []BGAnimFrame{
 		{Sprite: SpriteRef{Group: 0, Image: 0}, Time: 5},
-		{Sprite: SpriteRef{Group: 0, Image: 1}, Time: 4},
+		{Sprite: SpriteRef{Group: 0, Image: 1}, Time: 4, OffsetX: 5, OffsetY: -2},
 		{Sprite: SpriteRef{Group: 0, Image: 2}, Time: 3},
 	}
 	if len(anim.Frames) != len(want) {

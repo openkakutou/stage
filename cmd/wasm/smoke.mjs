@@ -188,6 +188,15 @@ assert(
 	`resolveAnimationFrames no-match resolves to the blank sentinel (got: ${JSON.stringify(noMatchResult.sprites[0])})`,
 );
 
+// --- resolveAnimationFrames: the frame's offset and flips come with the sprite ---
+const offsetResult = globalThis.OpenKakutouStage.resolveAnimationFrames(
+	JSON.stringify([{ animation: { frames: [{ sprite: { group: 3, image: 1 }, time: 5, offsetX: 7, offsetY: -2, flipH: true, flipV: false, blend: "" }], loopStart: 0 }, elapsedTicks: 0 }]),
+);
+assert(
+	offsetResult.sprites[0].offsetX === 7 && offsetResult.sprites[0].offsetY === -2 && offsetResult.sprites[0].flipH === true && offsetResult.sprites[0].flipV === false,
+	`resolveAnimationFrames returns the frame's offset and flips (got: ${JSON.stringify(offsetResult.sprites[0])})`,
+);
+
 // --- resolveAnimationFrames: batching — several elements resolved in one call ---
 const batchResult = globalThis.OpenKakutouStage.resolveAnimationFrames(
 	JSON.stringify([
@@ -274,6 +283,44 @@ const ctrlBad = globalThis.OpenKakutouStage.resolveBGCtrlState("not json");
 assert(ctrlBad.states === null && typeof ctrlBad.error === "string", "resolveBGCtrlState malformed JSON reports error");
 const ctrlArgs = globalThis.OpenKakutouStage.resolveBGCtrlState();
 assert(ctrlArgs.states === null && typeof ctrlArgs.error === "string", "resolveBGCtrlState missing argument reports error");
+
+// --- placeBGElements: where each element's sprite is drawn, all elements in one call ---
+// A 320x240 stage, ground at row 200, two elements: a normal one at start 10,20
+// and a 3-times-tiled one at start 10,100, each 100x50 with its axis at 50,30.
+// Worked by hand from Ikemen GO's lines: X = 160 + 10 - 50 = 120, Y = 20 - 30 = -10.
+const placeStage = {
+	bgdef: { localCoordWidth: 320, localCoordHeight: 240, resolvedZOffset: 200, xScale: 1, yScale: 1 },
+	cameraBounds: { left: 0, right: 0, high: 0, low: 0 },
+	elements: [
+		{ name: "near", type: "normal", startX: 10, startY: 20, deltaX: 1, deltaY: 1, scaleStartX: 1, scaleStartY: 1, xScaleTop: 1, xScaleBottom: 1 },
+		{ name: "row", type: "normal", startX: 10, startY: 100, deltaX: 1, deltaY: 1, scaleStartX: 1, scaleStartY: 1, xScaleTop: 1, xScaleBottom: 1, tileX: 3 },
+	],
+	animations: {},
+	bgCtrlDefs: [],
+};
+const placeSprite = { width: 100, height: 50, axisX: 50, axisY: 30 };
+const placeResult = globalThis.OpenKakutouStage.placeBGElements(
+	JSON.stringify({
+		stage: placeStage, tick: 0, camera: { x: 0, y: 0, zoom: 1 }, view: { width: 320, height: 240 },
+		sprites: [placeSprite, placeSprite],
+	}),
+);
+assert(placeResult.error === null, `placeBGElements reports no error (got: ${placeResult.error})`);
+assert(placeResult.placements.length === 2, "placeBGElements returns one placement per element");
+assert(placeResult.placements[0].drawn === true && placeResult.placements[0].x === 120 && placeResult.placements[0].y === -10, `near element at 120,-10 (got: ${JSON.stringify(placeResult.placements[0])})`);
+assert(placeResult.placements[0].width === 100 && placeResult.placements[0].height === 50, "near element is drawn at its own size");
+assert(placeResult.placements[1].firstX === 0 && placeResult.placements[1].countX === 2 && placeResult.placements[1].stepX === 100, `row element: 3 tiles, the one past the view dropped (got: ${JSON.stringify(placeResult.placements[1])})`);
+const placeMoved = globalThis.OpenKakutouStage.placeBGElements(
+	JSON.stringify({
+		stage: placeStage, tick: 0, camera: { x: 40, y: 0, zoom: 1 }, view: { width: 320, height: 240 },
+		sprites: [placeSprite],
+	}),
+);
+assert(placeMoved.placements[0].x === 80 && placeMoved.placements[1].drawn === false, `camera at x 40 moves a delta-1 element by 40; an element without a sprite entry is not drawn (got: ${JSON.stringify(placeMoved.placements)})`);
+const placeBad = globalThis.OpenKakutouStage.placeBGElements("not json");
+assert(placeBad.placements === null && typeof placeBad.error === "string", "placeBGElements malformed JSON reports error");
+const placeArgs = globalThis.OpenKakutouStage.placeBGElements();
+assert(placeArgs.placements === null && typeof placeArgs.error === "string", "placeBGElements missing argument reports error");
 
 // --- resolveSprites: batched sprite pixel resolution (item 010) ---
 // v1-basic.sff carries exactly one real sprite, at (group 0, image 0) —

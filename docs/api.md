@@ -4,8 +4,8 @@
 
 The `stage` package (repo root) exposes a read path (`Parse`), three write
 paths (`Serialize`, `Document`/`ParseDocument`, `SerializeDef`), a
-sprite-resolution path (`SpriteResolver`), and three playback-resolution
-functions (`ResolveParallaxPosition`, `ResolveAnimationFrame`, `ResolveBGCtrlState`), over the
+sprite-resolution path (`SpriteResolver`), and the playback-resolution
+functions (`ResolveAnimationFrame`, `ResolveBGCtrlState`, `ResolveBGBlend`, `PlaceBGElement`, `PlaceBGElements`), over the
 pure-data model documented in [docs/data-model.md](data-model.md). See also
 [docs/wasm.md](wasm.md) for the browser-facing WebAssembly build of this
 same API.
@@ -301,23 +301,76 @@ because only `BGElementNormal`/`BGElementParallax` elements carry a
 meaningful `Sprite` reference — see
 [`.vibe/decisions/002-sprite-resolver-takes-spriteref-not-bgelement.md`](../.vibe/decisions/002-sprite-resolver-takes-spriteref-not-bgelement.md).
 
-## `ResolveParallaxPosition`
+## `PlaceBGElement` and `PlaceBGElements`
 
 ```go
-func ResolveParallaxPosition(element BGElement, cameraX, cameraY float64) (x, y float64)
+func PlaceBGElement(s *Stage, index int, state BGLayerState, sprite BGSprite, cam BGCamera, view BGView, out *BGPlacement)
+func PlaceBGElements(s *Stage, states []BGLayerState, sprites []BGSprite, cam BGCamera, view BGView, out []BGPlacement) []BGPlacement
 ```
 
-Computes a BG element's effective on-screen position given the camera's
-current position, per MUGEN's own documented `delta` meaning: "how many
-pixels the background element should scroll for each pixel of camera
-movement." Concretely: `x = StartX + cameraX*DeltaX` (and the same for
-`y`). A `DeltaX`/`DeltaY` of `0` keeps the element fixed on screen no
-matter how the camera moves (e.g. a distant sky layer); `1` scrolls it
-exactly with the camera; a fractional value in between scrolls it more
-slowly than the camera, the classic depth illusion. The formula applies to
-any element regardless of `Type` — it only reads `StartX`/`StartY`/
-`DeltaX`/`DeltaY`, never panics, and accepts negative deltas (the format
-allows them) without special-casing.
+Where and how a BG element's sprite is drawn on the view, as Ikemen GO draws
+it (`src/stage.go`, `src/anim.go`, `src/render.go`, `src/camera.go` at
+commit 54d4148a). Pure; `PlaceBGElements` places every element of the stage
+for one camera and tick and allocates nothing when `out` has room, so a
+caller passes the previous result back.
+
+Inputs, all at the tick: the element's `BGLayerState` (`ResolveBGCtrlState`),
+the sprite it shows (`ResolveBGAnimFrame` for an action, then its size and
+axis from the `.sff`, with the frame's offset and flips: `BGSprite`), the `BGCamera` (`X` is Ikemen GO's
+`Pos[0]` and `Y` its `Pos[1]`, the height already times the zoom, down
+positive; `Zoom` is `Scale / BaseScale`) and the `BGView` (the game width and
+height, 320 by 240). Every position and size comes back in the view's pixels:
+the stage's localcoord width is mapped to the view's width.
+
+`BGPlacement` says: `Drawn` (false when Ikemen GO draws nothing: a hidden or
+disabled element, a dummy, video or untyped one, a sprite of no size, a
+window off the view); the quad of one copy (`X`, `Y` the top-left, `Width`,
+`Height`, signed when mirrored, and for a parallax element the bottom edge
+`BottomX`, `BottomWidth`, each row lying on the line between the two edges);
+the tiles (`FirstX`..`FirstX+CountX-1` copies `StepX` apart on the top edge
+and `BottomStepX` on the bottom one, the same on y with `StepY`; only the
+copies that touch the view); the clip rectangle (`ClipX`, `ClipY`, `ClipW`,
+`ClipH`, within the view). Elements come in file order: draw those of one
+`layerno` in that order. The blend is `ResolveBGBlend`.
+
+The rule, with its Ikemen GO lines:
+
+| Step | Lines |
+|---|---|
+| `localscl = view width / localcoord width`; stage scale `xscale`, `yscale` doubled when written for a `hires` stage; `bgscl` 0.5 for `hires` | stage.go:1296-1307, 1772; 2139-2142 |
+| zoom of the layer: `zoomdelta` (default 1,1, a second value repeats the first) gives `zoomX = zoom + (1-zoom)*(1-zoomdelta)` | stage.go:177, 373-378, 596-600 |
+| position: `(start + xofs - Pos/scale*delta + controller offset) * bgscl`, `y` scrolls by `Pos[1]/zoom` | stage.go:633-651 |
+| `yscalestart`, `yscaledelta` (positive `boundhigh` moves the reference), `scalestart`, `scaledelta` | stage.go:653-673 |
+| the camera's corrections of `y`: ground (`zoffset`), `aspectcorrection`, zoom anchor | stage.go:675-686; camera.go:149-160, 278-283 |
+| parallax: `width` gives the top and bottom scales and `xofs`; `xscale` shears the bottom edge | stage.go:573-581, 592-593, 714-716 |
+| the sprite's corner from the axis | anim.go:1095-1126, render.go:875-877 |
+| the trapezoid and its convergence on the view's centre | render.go:786-800 |
+| tiles: spacing (a sprite adds its size, an action does not, a parallax has none), `tile` 1 infinite, more a count | stage.go:437-453, anim.go:1100-1126, render.go:586-700, 880-905 |
+| window: moved by `windowdelta`, scaled by the zoom | stage.go:735-760 |
+| order: layer -1, 0, then the fighters, then layer 1 | system.go:3733-3790 |
+
+Not read, none being written by a stage of the quick-versus collection:
+`roundpos`, `positionlink`, `autoresizeparallax`, `xbottomzoomdelta`,
+`zoomscaledelta`, `xshear`, `angle`, `maskwindow`, the screen shake, a negative
+tile step.
+
+```go
+// The game core, natively, every tick:
+states := stage.ResolveBGCtrlState(*st, tick)
+placed = stage.PlaceBGElements(st, states, sprites, stage.BGCamera{X: camX, Y: camY, Zoom: zoom},
+	stage.BGView{Width: 320, Height: 240}, placed) // placed is reused
+for i, p := range placed {
+	if !p.Drawn {
+		continue
+	}
+	// draw sprite i at p.X, p.Y, p.Width x p.Height, for each tile, cut to p.Clip*
+}
+```
+
+In a browser the same is one call, `OpenKakutouStage.placeBGElements`, see
+[docs/wasm.md](wasm.md#placing-the-layers); it replaces the removed
+`ResolveParallaxPosition`, which gave `Start + camera*delta` and nothing of
+the scale, the zoom, the ground or the tiles.
 
 ## `ResolveBGBlend`
 
@@ -414,4 +467,8 @@ whose `ID` is in its effective `ctrlID` list (its own when non-empty, else its
 group's); an empty list or exactly `-1` targets every element, and an explicit
 `0` targets the elements without an `id`.
 Controllers in effect fold in the chronological order they last fired (file
-order breaks ties). Never errors or panics. Full rules: decisions `012`, `014` and `016`.
+order breaks ties). An element's own `velocity`, `sin.x` and `sin.y` keys move it
+from the first tick as well (`OffsetX` is `velocity * tick` plus the sine); a
+`sinx`/`siny` controller replaces the own sine once fired, while a `velset` or
+`veladd` controller adds to the own velocity instead of replacing it. Never
+errors or panics. Full rules: decisions `012`, `014` and `016`.

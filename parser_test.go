@@ -142,51 +142,26 @@ tilespacing = 16,0
 	}
 }
 
-// TestParse_TileSingleValue_AppliesToBothAxes covers a real-file shape found
-// by backlog item 007's corpus scan ("Otherworldly Forest"'s cloud layer):
-// `tile` given as a single bare value instead of the documented "a,b" pair —
-// applied to both axes, the same shorthand-to-symmetric convention already
-// established for `tile`'s own real-world authoring habits.
-func TestParse_TileSingleValue_AppliesToBothAxes(t *testing.T) {
-	src := `[BG cloud]
-type = normal
-spriteno = 0,0
-tile = 1
-`
-	s, err := Parse(strings.NewReader(src))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(s.Elements) != 1 {
-		t.Fatalf("expected 1 Element, got %d", len(s.Elements))
-	}
-	el := s.Elements[0]
-	if el.TileX != 1 || el.TileY != 1 {
-		t.Errorf("expected TileX/TileY 1/1, got %d/%d", el.TileX, el.TileY)
+// TestParse_TileSingleValue_SetsXOnly covers a real-file shape found by
+// backlog item 007's corpus scan ("Otherworldly Forest"'s tree layers): `tile`
+// given as a single bare value instead of the "a,b" pair. Ikemen GO reads it
+// with readI32ForStage, which fills the first field and leaves the second at
+// its default 0 (src/stage.go:437, src/common.go:1150-1167 @ 54d4148a); the
+// layer repeats across the view, not up the sky (decision 017).
+func TestParse_TileSingleValue_SetsXOnly(t *testing.T) {
+	el := firstElement(t, "[BG cloud]\ntype = normal\nspriteno = 0,0\ntile = 1\n")
+	if el.TileX != 1 || el.TileY != 0 {
+		t.Errorf("expected TileX/TileY 1/0, got %d/%d", el.TileX, el.TileY)
 	}
 }
 
-// TestParse_TileSpacingSingleValue_AppliesToBothAxes mirrors
-// TestParse_TileSingleValue_AppliesToBothAxes for `tilespacing` — the same
-// real file's corpus scan found the identical single-value shorthand on a
-// second BG element's `tilespacing` key, confirming this isn't a `tile`-only
-// quirk but the same authoring habit applied to a sibling key.
-func TestParse_TileSpacingSingleValue_AppliesToBothAxes(t *testing.T) {
-	src := `[BG grid]
-type = normal
-spriteno = 0,0
-tilespacing = 10
-`
-	s, err := Parse(strings.NewReader(src))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(s.Elements) != 1 {
-		t.Fatalf("expected 1 Element, got %d", len(s.Elements))
-	}
-	el := s.Elements[0]
-	if el.TileSpacingX != 10 || el.TileSpacingY != 10 {
-		t.Errorf("expected TileSpacingX/TileSpacingY 10/10, got %d/%d", el.TileSpacingX, el.TileSpacingY)
+// TestParse_TileSpacingSingleValue_SetsXOnly is the same for `tilespacing`,
+// which Ikemen GO reads with ReadI32 into x and y, the line that would copy x
+// to y being commented out (src/stage.go:443-444 @ 54d4148a).
+func TestParse_TileSpacingSingleValue_SetsXOnly(t *testing.T) {
+	el := firstElement(t, "[BG grid]\ntype = normal\nspriteno = 0,0\ntilespacing = 10\n")
+	if el.TileSpacingX != 10 || el.TileSpacingY != 0 {
+		t.Errorf("expected TileSpacingX/TileSpacingY 10/0, got %d/%d", el.TileSpacingX, el.TileSpacingY)
 	}
 }
 

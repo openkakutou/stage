@@ -148,11 +148,12 @@ if err != nil {
 fmt.Printf("%+v\n", sprite)
 ```
 
-Computing a parallax layer's on-screen position as the camera scrolls, and which sprite an animated layer should currently show:
+Where each layer's sprite is drawn on a 320x240 view for a camera, as Ikemen GO draws it (position, scale, tiles, parallax edges, clip window), and which sprite an animated layer should currently show:
 
 ```go
-element := s.Elements[0]
-x, y := stage.ResolveParallaxPosition(element, cameraX, cameraY)
+states := stage.ResolveBGCtrlState(s, tick)
+placed := stage.PlaceBGElements(&s, states, sprites, stage.BGCamera{X: cameraX, Y: cameraY, Zoom: 1},
+	stage.BGView{Width: 320, Height: 240}, nil) // sprites: each element's size and axis
 
 anim := stage.BGAnimation{
 	Frames: []stage.BGAnimFrame{

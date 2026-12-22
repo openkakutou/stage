@@ -42,6 +42,7 @@ Stage-level settings, sourced from the `.def` `[BGDef]`, `[StageInfo]`, and
 | `LocalCoordWidth`, `LocalCoordHeight` | `[StageInfo]` `localcoord` | Coordinate space element positions are expressed in |
 | `ZOffset` | `[StageInfo]` `zoffset` | Ground level's vertical distance from the top of the local coordinate space, as written |
 | `ResolvedZOffset` | computed by `Parse` | The ground line Ikemen GO uses: for a stage with a model file and a `[Model]` section, the one worked out from the model's place (see "3D stage extension"), whatever `zoffset` says; otherwise `ZOffset`; plus the `zoffsetlink` element's start. Read this, not `ZOffset`, to place the fighters |
+| `Hires`, `XScaleWritten`, `YScaleWritten` | `[StageInfo]` `hires`, and whether `xscale`/`yscale` was written | A hires stage's art is drawn at half size and a written scale counts twice (`DrawScale`); the written flags are only kept for a hires stage |
 | `XScale`, `YScale` | `[StageInfo]` `xscale`/`yscale` | Horizontal/vertical factor applied when drawing this stage's 2D BG element sprites — lets a stage author sprite art at a resolution other than `LocalCoordWidth`/`LocalCoordHeight` and scale it down (or up) at draw time. Default to `1` (no scaling) when `[StageInfo]` is present but omits them; stay at the Go zero value (`0`) when the file has no `[StageInfo]` section at all (see `.vibe/decisions/009`) |
 | `Tension` | `[Camera]` `tension` | Distance from the screen edge at which a player pushes the camera; `50` whenever the key is absent, with or without a `[Camera]` section (camera.go:85), so `0` is a written `0` (no tension; a negative value acts as `0`, camera.go:361) |
 | `VerticalFollow` | `[Camera]` `verticalfollow` | How far the camera follows a fighter up, a `*float64` (JSON `verticalFollow`). `nil`/`null` means the key is absent, with or without a `[Camera]` section, and Ikemen GO then uses `DefaultVerticalFollow` (`0.2`, camera.go:81): read `nil` as `0.2`, never as `0`. A written `0` is a non-nil `0` (no follow) |
@@ -122,6 +123,10 @@ different subset of the remaining fields.
 | `YScaleDelta` | `yscaledelta` | Parallax only: change of the vertical scale per unit of camera height; `0` when absent. Read next to `YScaleStart` |
 | `Window` | `window` | A `*[4]int` (x1, y1, x2, y2, inclusive): clipping rectangle. `nil` when absent or given fewer than four values, which Ikemen GO ignores: no clipping |
 | `WindowDeltaX`, `WindowDeltaY` | `windowdelta` | How the window moves with the camera; `0` when absent |
+| `WidthTop`, `WidthBottom` | `width` (parallax only) | A parallax element's width at its top and bottom edges, in stage units; `0` when absent |
+| `VelocityX`, `VelocityY` | `velocity` | The element's own starting velocity, stage units per tick; `ResolveBGCtrlState` moves the element by it |
+| `SinX`, `SinY` | `sin.x`, `sin.y` | The element's own sine movement (`BGSine`: radius, loop time in ticks, phase in degrees); `nil` when absent |
+| `ZoomDelta` | `zoomdelta` | How much of the camera's zoom the element follows, per axis; `nil` when absent, which Ikemen GO reads as `1,1` |
 | `Trans` | `trans` | A `*string`: the word as written; `nil` when absent. Ikemen GO accepts `add`, `add1`, `addalpha`, `sub`, `subadd`, `none` and `default`, in any case, and nothing else (no prefix; any other word makes it refuse the stage, this library keeps the word and reads it as `default`) |
 | `Alpha` | `alpha` | A `*[2]int`: the key as written, unclamped; a missing second part is the `trans` word's default (`add`, `sub`: 255; `add1`: 128; `addalpha`: 0). `nil` when absent. Ikemen GO reads it only after `add`, `add1`, `addalpha` and `sub`, clamping both parts to 0-255 |
 | `Mask` | `mask` | A `*int`: the key as written; `nil` when absent. Ikemen GO reads it for a layer that draws one sprite (not an action): non-zero makes palette index 0 transparent, `0` or absent leaves it opaque |
@@ -148,9 +153,8 @@ An animated element's (`Type == BGElementAnim`) frame sequence — the
 identical underlying file syntax per MUGEN's stage documentation.
 Populated by `Parse` into `Stage.Animations`, keyed by action number — a
 block can appear anywhere in the file, not necessarily next to the
-element(s) that reference it. Only `Sprite`, `Time` and `Blend` are read from each
-frame line; `.air`'s optional `x`/`y`/`flip` fields aren't modeled
-here (see `.vibe/decisions/006`). See [docs/api.md](api.md#resolveanimationframe).
+element(s) that reference it. `Sprite`, `Time`, the frame's offset and flips and
+`Blend` are read from each frame line (see `.vibe/decisions/006`). See [docs/api.md](api.md#resolveanimationframe).
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -163,11 +167,14 @@ here (see `.vibe/decisions/006`). See [docs/api.md](api.md#resolveanimationframe
 |---|---|---|
 | `Sprite` | `SpriteRef` | Which sprite this frame displays |
 | `Time` | `int` | How many ticks to hold this frame before advancing |
+| `OffsetX`, `OffsetY` | `int` | The frame's `x` and `y` as written (the third and fourth fields), which move the sprite's axis |
+| `FlipH`, `FlipV` | `bool` | The `H` and `V` letters of the flip field (sixth), which mirror the sprite about its axis |
 | `Blend` | `string` | The frame's transparency field as written (seventh field: `A`, `A1`, `AS128D64`, `S`, `SS…`, `SA`, `SAS…`); empty when absent |
 
 `ResolveAnimationFrame(anim BGAnimation, elapsedTicks int) SpriteRef`
 (see [docs/api.md](api.md#resolveanimationframe)) resolves which frame is
-current at a given elapsed tick count, honoring `LoopStart`.
+current at a given elapsed tick count, honoring `LoopStart`;
+`ResolveBGAnimFrame` returns the whole frame.
 
 ## `BGCtrlDef` / `BGCtrl`
 

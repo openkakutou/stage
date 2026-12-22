@@ -290,11 +290,22 @@ func writeStageInfoSection(w io.Writer, bgdef BGdef) error {
 			return fmt.Errorf("stage: writing zoffsetlink: %w", err)
 		}
 	}
-	if _, err := fmt.Fprintf(w, "xscale = %s\n", formatStageFloat(bgdef.XScale)); err != nil {
-		return fmt.Errorf("stage: writing xscale: %w", err)
+	if bgdef.Hires {
+		if _, err := fmt.Fprintln(w, "hires = 1"); err != nil {
+			return fmt.Errorf("stage: writing hires: %w", err)
+		}
 	}
-	if _, err := fmt.Fprintf(w, "yscale = %s\n", formatStageFloat(bgdef.YScale)); err != nil {
-		return fmt.Errorf("stage: writing yscale: %w", err)
+	// A hires stage's absent scale is 1 and a written one counts twice, so an
+	// absent key stays absent.
+	if !bgdef.Hires || bgdef.XScaleWritten {
+		if _, err := fmt.Fprintf(w, "xscale = %s\n", formatStageFloat(bgdef.XScale)); err != nil {
+			return fmt.Errorf("stage: writing xscale: %w", err)
+		}
+	}
+	if !bgdef.Hires || bgdef.YScaleWritten {
+		if _, err := fmt.Fprintf(w, "yscale = %s\n", formatStageFloat(bgdef.YScale)); err != nil {
+			return fmt.Errorf("stage: writing yscale: %w", err)
+		}
 	}
 	if _, err := fmt.Fprintln(w); err != nil {
 		return fmt.Errorf("stage: writing section separator: %w", err)
@@ -633,9 +644,9 @@ func writeBGElementSection(w io.Writer, el BGElement) error {
 	return nil
 }
 
-// writeBGElementWindowKeys writes el's "yscalestart" and "yscaledelta" (a
-// parallax element only, the one type Ikemen GO reads them for), "window" and
-// "windowdelta", each only when it differs from the default: an absent window
+// writeBGElementWindowKeys writes el's "yscalestart" and "yscaledelta" and
+// "width" (a parallax element only, the one type Ikemen GO reads them for),
+// "zoomdelta", "velocity", "sin.x", "sin.y", "window" and "windowdelta", each only when it differs from the default: an absent window
 // is not a written rectangle, since Ikemen GO ignores one with fewer than four
 // values.
 func writeBGElementWindowKeys(w io.Writer, el BGElement) error {
@@ -647,6 +658,32 @@ func writeBGElementWindowKeys(w io.Writer, el BGElement) error {
 	if el.Type == BGElementParallax && el.YScaleDelta != 0 {
 		if _, err := fmt.Fprintf(w, "yscaledelta = %s\n", formatStageFloat(el.YScaleDelta)); err != nil {
 			return fmt.Errorf("stage: writing yscaledelta: %w", err)
+		}
+	}
+	if el.Type == BGElementParallax && (el.WidthTop != 0 || el.WidthBottom != 0) {
+		if _, err := fmt.Fprintf(w, "width = %d,%d\n", el.WidthTop, el.WidthBottom); err != nil {
+			return fmt.Errorf("stage: writing width: %w", err)
+		}
+	}
+	if el.ZoomDelta != nil {
+		if _, err := fmt.Fprintf(w, "zoomdelta = %s,%s\n", formatStageFloat(el.ZoomDelta[0]), formatStageFloat(el.ZoomDelta[1])); err != nil {
+			return fmt.Errorf("stage: writing zoomdelta: %w", err)
+		}
+	}
+	if el.VelocityX != 0 || el.VelocityY != 0 {
+		if _, err := fmt.Fprintf(w, "velocity = %s,%s\n", formatStageFloat(el.VelocityX), formatStageFloat(el.VelocityY)); err != nil {
+			return fmt.Errorf("stage: writing velocity: %w", err)
+		}
+	}
+	for _, axis := range []struct {
+		key  string
+		sine *BGSine
+	}{{"sin.x", el.SinX}, {"sin.y", el.SinY}} {
+		if axis.sine == nil {
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "%s = %s,%d,%s\n", axis.key, formatStageFloat(axis.sine.Radius), axis.sine.LoopTime, formatStageFloat(axis.sine.Phase)); err != nil {
+			return fmt.Errorf("stage: writing %s: %w", axis.key, err)
 		}
 	}
 	if el.Window != nil {
@@ -746,7 +783,7 @@ func writeBGAnimationBlock(w io.Writer, actionNumber int, anim BGAnimation) erro
 				return fmt.Errorf("stage: writing Loopstart marker for action %d: %w", actionNumber, err)
 			}
 		}
-		if _, err := fmt.Fprintf(w, "%d,%d, 0,0, %d%s\n", frame.Sprite.Group, frame.Sprite.Image, frame.Time, frameBlendSuffix(frame)); err != nil {
+		if _, err := fmt.Fprintf(w, "%d,%d, %d,%d, %d%s\n", frame.Sprite.Group, frame.Sprite.Image, frame.OffsetX, frame.OffsetY, frame.Time, frameFlipAndBlendSuffix(frame)); err != nil {
 			return fmt.Errorf("stage: writing action %d frame %d: %w", actionNumber, i, err)
 		}
 	}
@@ -765,13 +802,23 @@ func writeBGAnimationBlock(w io.Writer, actionNumber int, anim BGAnimation) erro
 	return nil
 }
 
-// frameBlendSuffix is the ", , blend" a frame line ends with when the frame
-// has a blend (the flip field before it is not modeled and left empty).
-func frameBlendSuffix(frame BGAnimFrame) string {
-	if frame.Blend == "" {
-		return ""
+// frameFlipAndBlendSuffix is what a frame line ends with after its time: the
+// flip letters and the blend, each only when the frame has one.
+func frameFlipAndBlendSuffix(frame BGAnimFrame) string {
+	flips := ""
+	if frame.FlipH {
+		flips += "H"
 	}
-	return ", , " + frame.Blend
+	if frame.FlipV {
+		flips += "V"
+	}
+	switch {
+	case flips == "" && frame.Blend == "":
+		return ""
+	case frame.Blend == "":
+		return ", " + flips
+	}
+	return ", " + flips + ", " + frame.Blend
 }
 
 // writeBGElementBlendKeys writes el's "trans", "alpha" and "mask", each only
