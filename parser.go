@@ -89,6 +89,13 @@ func Parse(r io.Reader) (Stage, error) {
 	// ctrlKeysSeen holds the typed keys met in the current [BGCtrlDef] or
 	// [BGCtrl] section, where the first occurrence of a key wins.
 	ctrlKeysSeen := map[string]bool{}
+	// seenSections holds the names of the sections met so far that are not
+	// BG, BGCtrlDef, BGCtrl or action sections, and keysSeen the keys met in
+	// the current one: Ikemen GO reads only the first section of a name
+	// (src/stage.go:1206-1214 @ 54d4148a) and the first line of a key
+	// (src/common.go:1085-1088 @ 54d4148a).
+	seenSections := map[string]bool{}
+	keysSeen := map[string]bool{}
 
 	flushCurrent := func() {
 		if current == nil {
@@ -175,6 +182,14 @@ func Parse(r io.Reader) (Stage, error) {
 				return Stage{}, fmt.Errorf("stage: line %d: malformed action header %q", lineNumber, line)
 			}
 			currentSection = strings.ToLower(raw)
+			keysSeen = map[string]bool{}
+			if seenSections[currentSection] {
+				// A later section of the same name is never read, so its
+				// keys do not even reset the section's defaults below.
+				currentSection = ""
+				continue
+			}
+			seenSections[currentSection] = true
 			if currentSection == "stageinfo" {
 				// MUGEN/Ikemen GO default an omitted xscale/yscale to 1
 				// (no scaling). Applied as soon as the section starts so
@@ -228,6 +243,13 @@ func Parse(r io.Reader) (Stage, error) {
 			// A content line inside a recognized section that isn't a valid
 			// key=value pair (a decorative separator, a truncated leftover
 			// key) is ignored, the same tolerance def.Parse/cns.Parse apply.
+			continue
+		}
+
+		// The BGCtrlDef and BGCtrl sections apply the rule themselves, to
+		// their typed keys only: they keep the other keys in order.
+		isCtrlSection := currentSection == sectionBGCtrlDef || currentSection == sectionBGCtrl
+		if !isCtrlSection && !isFirstOccurrence(keysSeen, strings.ToLower(key)) {
 			continue
 		}
 
@@ -419,6 +441,28 @@ func parseCameraKey(stage *Stage, key, value string) {
 		readOptionalFloat(value, &stage.BGdef.VerticalFollow)
 	case strings.EqualFold(key, "floortension"):
 		readInts(value, &stage.BGdef.FloorTension)
+	case strings.EqualFold(key, "tensionlow"):
+		readPresentInt(value, &stage.BGdef.TensionLow)
+	case strings.EqualFold(key, "tensionhigh"):
+		readInts(value, &stage.BGdef.TensionHigh)
+	case strings.EqualFold(key, "overdrawhigh"):
+		readInts(value, &stage.BGdef.OverdrawHigh)
+	case strings.EqualFold(key, "overdrawlow"):
+		readInts(value, &stage.BGdef.OverdrawLow)
+	case strings.EqualFold(key, "cuthigh"):
+		readInts(value, &stage.BGdef.CutHigh)
+	case strings.EqualFold(key, "cutlow"):
+		readOptionalInt(value, &stage.BGdef.CutLow)
+	case strings.EqualFold(key, "yscrollspeed"):
+		readOptionalFloat(value, &stage.BGdef.YScrollSpeed)
+	case strings.EqualFold(key, "lowestcap"):
+		readBool(value, &stage.BGdef.LowestCap)
+	case strings.EqualFold(key, "zboundtop"):
+		readInts(value, &stage.BGdef.ZBoundTop)
+	case strings.EqualFold(key, "zboundbot"):
+		readInts(value, &stage.BGdef.ZBoundBot)
+	case strings.EqualFold(key, "autozoom"):
+		readBool(value, &stage.BGdef.AutoZoom)
 	case strings.EqualFold(key, "zoomout"):
 		readFloats(value, &stage.BGdef.ZoomOut)
 	case strings.EqualFold(key, "zoomin"):
@@ -560,7 +604,38 @@ func parseBGElementKey(el *BGElement, key, value string) {
 		readFloatsForStage(value, &el.ScaleDeltaX, &el.ScaleDeltaY)
 	case strings.EqualFold(key, "xscale"):
 		readFloatsForStage(value, &el.XScaleTop, &el.XScaleBottom)
+	case strings.EqualFold(key, "yscalestart") && el.Type == BGElementParallax:
+		readOptionalFloat(value, &el.YScaleStart)
+	case strings.EqualFold(key, "yscaledelta") && el.Type == BGElementParallax:
+		readFloats(value, &el.YScaleDelta)
+	case strings.EqualFold(key, "window"):
+		readWindow(value, &el.Window)
+	case strings.EqualFold(key, "windowdelta"):
+		readFloatsForStage(value, &el.WindowDeltaX, &el.WindowDeltaY)
 	}
+}
+
+// defaultWindow is the rectangle an element has without a "window" key
+// (src/stage.go:192 @ 54d4148a).
+var defaultWindow = [4]int{-32768, -32768, 65535, 65535}
+
+// readWindow reads a "window" value as Ikemen GO's readI32ForStageMinLength
+// does (src/common.go:1170-1190 @ 54d4148a): fewer than four non-blank parts
+// write nothing, so *out stays nil; otherwise the list is read from the
+// default rectangle.
+func readWindow(value string, out **[4]int) {
+	parts := 0
+	for _, part := range strings.Split(value, ",") {
+		if strings.TrimSpace(part) != "" {
+			parts++
+		}
+	}
+	if parts < len(defaultWindow) {
+		return
+	}
+	rect := defaultWindow
+	readIntsForStage(value, &rect[0], &rect[1], &rect[2], &rect[3])
+	*out = &rect
 }
 
 // resolveZOffset returns the ground line Ikemen GO uses (stage.go:1749-1761):

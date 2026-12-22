@@ -69,6 +69,16 @@ engines accept both.
   (`layerno 1`) is an occurrence with an empty value. A key with an empty
   value keeps its default. Other sections still split on the first `=` and
   skip a line without one (backlog item 031).
+- In every other section, `Parse` reads the first section of a name only
+  (names matched case-insensitively) and, in it, the first occurrence of a
+  key, as Ikemen GO does (`src/stage.go:1206-1214`, `IniSection.Parse`): a
+  second `[Camera]` is ignored whole, so a key the first one lacks keeps its
+  default even when the second has it, and a repeated key, empty or
+  malformed, is neither read nor validated. `[BG <name>]`, `[BGCtrlDef]` and
+  `[BGCtrl]` sections are all read, each in file order. A save that edits
+  such a stage writes each key once, with the edited value (backlog item
+  038): only a `BGCtrlDefs` edit is patched in place, and keeps the ignored
+  repeats as they were written.
 - `BGdef.VerticalFollow` (`[Camera]` `verticalfollow`) is `nil` when the key
   is absent, whether or not the file has a `[Camera]` section: Ikemen GO
   defaults it to `0.2` (`DefaultVerticalFollow`) in both cases, so a plain
@@ -76,6 +86,20 @@ engines accept both.
   consumer applies `DefaultVerticalFollow` for `nil` (JSON `null`). A
   malformed value reads as `0`, like every number. `BGdef.FloorTension`
   (`floortension`) is `0` when absent.
+- `BGdef.TensionLow` (`[Camera]` `tensionlow`) is `nil` when the key is
+  absent and a pointer to the value, `0` included, when it is written: Ikemen
+  GO's presence test switches the camera to another way of following height
+  that ignores `VerticalFollow` and `FloorTension`. `TensionHigh` is read
+  whatever the order of the two keys, and a consumer ignores it while
+  `TensionLow` is `nil`. `CutLow` (`cutlow`) is `nil` when absent: Ikemen GO
+  then computes it from the stage (see `docs/data-model.md`), so `nil` is not
+  `0`. `YScrollSpeed` (`yscrollspeed`) is `nil` when absent and then
+  `DefaultYScrollSpeed` (`1`). `OverdrawHigh`, `OverdrawLow`, `CutHigh`,
+  `ZBoundTop`, `ZBoundBot` are `0` and `LowestCap`, `AutoZoom` `false` when
+  absent. `lowestcap` and `autozoom` read as Ikemen GO's `ReadBool`, a
+  non-zero number being true. A BG element's `YScaleDelta` (parallax only),
+  `Window` (`nil` without four values) and `WindowDeltaX`/`WindowDeltaY` are
+  read as Ikemen GO reads them (backlog item 037).
 - A `[StageInfo]` section present but omitting `xscale`/`yscale` defaults
   `BGdef.XScale`/`YScale` to `1` (no scaling), matching MUGEN/Ikemen GO's
   own default — a file with no `[StageInfo]` section at all leaves them at
@@ -134,6 +158,11 @@ reads back into an equivalent `Stage`.
   `BGdef.VerticalFollow` is non-nil (an explicit `0` is kept), and
   `floortension` only when non-zero, so a stage that had neither key does
   not gain one that changes its behaviour.
+- The other `[Camera]` height keys are written the same way: `tensionlow`,
+  `cutlow` and `yscrollspeed` only when non-nil (an explicit `0` is kept),
+  the other numbers only when non-zero and `lowestcap`/`autozoom` only when
+  true. A BG element's `yscaledelta` (parallax only), `window` and
+  `windowdelta` follow the same rule, `window` when non-nil.
 - `[Model]`, `[Scaling]`, the `[Camera]` section's `Near`/`Far`/`FOV`/
   `YShift` keys, and the `[PlayerInfo]` section's `TopBound`/`BottomBound`/
   `PlayerStartZ` keys are written only when `BGdef.ModelFile` is non-empty

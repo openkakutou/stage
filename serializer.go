@@ -278,6 +278,56 @@ func writeStageInfoSection(w io.Writer, bgdef BGdef) error {
 	return nil
 }
 
+// writeCameraHeightKeys writes the "[Camera]" keys that move the camera
+// vertically, each only when it differs from what Ikemen GO does without the
+// key: a nil pointer is absent, and a zero or false is the default. An
+// absent "tensionlow" or "cutlow" must stay absent, since writing either
+// changes how the camera behaves.
+func writeCameraHeightKeys(w io.Writer, b BGdef) error {
+	lines := []struct {
+		key     string
+		written bool
+		value   string
+	}{
+		{"tensionlow", b.TensionLow != nil, intPointerText(b.TensionLow)},
+		{"tensionhigh", b.TensionHigh != 0, strconv.Itoa(b.TensionHigh)},
+		{"overdrawhigh", b.OverdrawHigh != 0, strconv.Itoa(b.OverdrawHigh)},
+		{"overdrawlow", b.OverdrawLow != 0, strconv.Itoa(b.OverdrawLow)},
+		{"cuthigh", b.CutHigh != 0, strconv.Itoa(b.CutHigh)},
+		{"cutlow", b.CutLow != nil, intPointerText(b.CutLow)},
+		{"yscrollspeed", b.YScrollSpeed != nil, floatPointerText(b.YScrollSpeed)},
+		{"lowestcap", b.LowestCap, "1"},
+		{"zboundtop", b.ZBoundTop != 0, strconv.Itoa(b.ZBoundTop)},
+		{"zboundbot", b.ZBoundBot != 0, strconv.Itoa(b.ZBoundBot)},
+		{"autozoom", b.AutoZoom, "1"},
+	}
+	for _, line := range lines {
+		if !line.written {
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "%s = %s\n", line.key, line.value); err != nil {
+			return fmt.Errorf("stage: writing %s: %w", line.key, err)
+		}
+	}
+	return nil
+}
+
+// intPointerText is the text of *n, or "" for nil.
+func intPointerText(n *int) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.Itoa(*n)
+}
+
+// floatPointerText is the text of *f, or "" for nil.
+func floatPointerText(f *float64) string {
+	if f == nil {
+		return ""
+	}
+	return formatStageFloat(*f)
+}
+
 func writeCameraSection(w io.Writer, s Stage) error {
 	if _, err := fmt.Fprintln(w, "[Camera]"); err != nil {
 		return fmt.Errorf("stage: writing [Camera] header: %w", err)
@@ -308,6 +358,9 @@ func writeCameraSection(w io.Writer, s Stage) error {
 		if _, err := fmt.Fprintf(w, "floortension = %d\n", s.BGdef.FloorTension); err != nil {
 			return fmt.Errorf("stage: writing floortension: %w", err)
 		}
+	}
+	if err := writeCameraHeightKeys(w, s.BGdef); err != nil {
+		return err
 	}
 	if _, err := fmt.Fprintf(w, "zoomout = %s\n", formatStageFloat(s.BGdef.ZoomOut)); err != nil {
 		return fmt.Errorf("stage: writing zoomout: %w", err)
@@ -454,8 +507,40 @@ func writeBGElementSection(w io.Writer, el BGElement) error {
 			return fmt.Errorf("stage: writing %s: %w", p.key, err)
 		}
 	}
+	if err := writeBGElementWindowKeys(w, el); err != nil {
+		return err
+	}
 	if _, err := fmt.Fprintln(w); err != nil {
 		return fmt.Errorf("stage: writing section separator: %w", err)
+	}
+	return nil
+}
+
+// writeBGElementWindowKeys writes el's "yscalestart" and "yscaledelta" (a
+// parallax element only, the one type Ikemen GO reads them for), "window" and
+// "windowdelta", each only when it differs from the default: an absent window
+// is not a written rectangle, since Ikemen GO ignores one with fewer than four
+// values.
+func writeBGElementWindowKeys(w io.Writer, el BGElement) error {
+	if el.Type == BGElementParallax && el.YScaleStart != nil {
+		if _, err := fmt.Fprintf(w, "yscalestart = %s\n", formatStageFloat(*el.YScaleStart)); err != nil {
+			return fmt.Errorf("stage: writing yscalestart: %w", err)
+		}
+	}
+	if el.Type == BGElementParallax && el.YScaleDelta != 0 {
+		if _, err := fmt.Fprintf(w, "yscaledelta = %s\n", formatStageFloat(el.YScaleDelta)); err != nil {
+			return fmt.Errorf("stage: writing yscaledelta: %w", err)
+		}
+	}
+	if el.Window != nil {
+		if _, err := fmt.Fprintf(w, "window = %d,%d,%d,%d\n", el.Window[0], el.Window[1], el.Window[2], el.Window[3]); err != nil {
+			return fmt.Errorf("stage: writing window: %w", err)
+		}
+	}
+	if el.WindowDeltaX != 0 || el.WindowDeltaY != 0 {
+		if _, err := fmt.Fprintf(w, "windowdelta = %s,%s\n", formatStageFloat(el.WindowDeltaX), formatStageFloat(el.WindowDeltaY)); err != nil {
+			return fmt.Errorf("stage: writing windowdelta: %w", err)
+		}
 	}
 	return nil
 }

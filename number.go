@@ -180,3 +180,28 @@ func readOptionalFloat(value string, out **float64) {
 	readFloats(value, &n)
 	*out = &n
 }
+
+// readBool reads value as Ikemen GO's ReadBool does (src/common.go:1134-1148
+// @ 54d4148a): a non-zero number, by atoi, is true; a blank value keeps *out.
+func readBool(value string, out *bool) {
+	first, _, _ := strings.Cut(value, ",")
+	if strings.TrimSpace(first) == "" {
+		return
+	}
+	*out = atoi(first) != 0
+}
+
+// readPresentInt reads value into *out, allocating it, when value is not
+// empty: ReadI32 reports such a key as present even when it writes nothing, as
+// for "," (src/common.go:1102-1116 @ 54d4148a), and the value is then 0.
+func readPresentInt(value string, out **int) {
+	if strings.TrimSpace(value) == "" {
+		return
+	}
+	n := 0
+	if *out != nil {
+		n = **out
+	}
+	readInts(value, &n)
+	*out = &n
+}

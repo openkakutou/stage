@@ -53,6 +53,54 @@ type BGdef struct {
 	// stage.go:1383), 0 when absent (Ikemen GO's zero value). Serialize
 	// writes the key only when it is non-zero.
 	FloorTension int `json:"floorTension"`
+	// TensionLow is the distance from the bottom of the screen at which the
+	// camera starts to zoom out (.def [Camera] "tensionlow", stage.go:1442).
+	// nil when the key is absent. Its presence, not its value, switches
+	// Ikemen GO to the other way of following height, which ignores
+	// VerticalFollow and FloorTension (stage.go:1442-1445, camera.go:413,
+	// 477-543); a written 0 is non-nil and switches it too. A negative
+	// VerticalFollow switches it as well (camera.go:169-171). In the stage's
+	// localcoord units, as every camera number here.
+	TensionLow *int `json:"tensionLow"`
+	// TensionHigh is the matching distance from the top (.def [Camera]
+	// "tensionhigh", stage.go:1444), 0 when absent. Ikemen GO reads it only
+	// when "tensionlow" is also written, wherever each stands in the section,
+	// so a consumer ignores it while TensionLow is nil.
+	TensionHigh int `json:"tensionHigh"`
+	// OverdrawHigh and OverdrawLow are the pixels (localcoord units) that
+	// stage layers may be drawn beyond the top and bottom of the screen
+	// (.def [Camera] "overdrawhigh"/"overdrawlow", stage.go:1388-1389), 0
+	// when absent. A negative value reads as 0 (stage.go:2201-2202).
+	OverdrawHigh int `json:"overdrawHigh"`
+	OverdrawLow  int `json:"overdrawLow"`
+	// CutHigh and CutLow share how much of a stage taller than the screen is
+	// cropped at the top and at the bottom (.def [Camera] "cuthigh"/"cutlow",
+	// stage.go:1390-1391, camera.go:145-160). CutHigh is 0 when absent.
+	// CutLow is nil when absent: Ikemen GO then computes it from the stage,
+	// as localcoord height - zoffset - 5% of the localcoord height
+	// (camera.go:145-147), so a consumer reads "nil means computed", never
+	// "nil means 0"; a written 0 is non-nil.
+	CutHigh int  `json:"cutHigh"`
+	CutLow  *int `json:"cutLow"`
+	// YScrollSpeed damps the camera's vertical movement (.def [Camera]
+	// "yscrollspeed", stage.go:1399). nil when the key is absent, with or
+	// without a "[Camera]" section: Ikemen GO then uses DefaultYScrollSpeed
+	// (camera.go:92). A value below 0 or from 1 up has no damping
+	// (camera.go:704).
+	YScrollSpeed *float64 `json:"yScrollSpeed"`
+	// LowestCap keeps the camera's lowest point from rising above what
+	// BGdef's boundhigh allows (.def [Camera] "lowestcap", stage.go:1401,
+	// camera.go:357); false when absent.
+	LowestCap bool `json:"lowestCap"`
+	// ZBoundTop and ZBoundBot bound the camera's depth offset
+	// (.def [Camera] "zboundtop"/"zboundbot", stage.go:1380-1381,
+	// camera.go:473-474), 0 when absent.
+	ZBoundTop int `json:"zBoundTop"`
+	ZBoundBot int `json:"zBoundBot"`
+	// AutoZoom turns on Ikemen GO's automatic zoom range and zoom speeds
+	// (.def [Camera] "autozoom", stage.go:1417-1440); false when absent. This
+	// library does not apply those side effects to ZoomIn/ZoomOut.
+	AutoZoom bool `json:"autoZoom"`
 	// ZoomOut is the camera's maximum zoom-out scale factor, e.g. 0.75
 	// means the camera can shrink the view to 75% (.def [Camera]
 	// "zoomout").
@@ -90,3 +138,7 @@ type BGdef struct {
 // DefaultVerticalFollow is the vertical follow Ikemen GO applies when a stage
 // has no "verticalfollow" key (camera.go:81 @ 54d4148a).
 const DefaultVerticalFollow = 0.2
+
+// DefaultYScrollSpeed is the vertical scroll speed Ikemen GO applies when a
+// stage has no "yscrollspeed" key (camera.go:92 @ 54d4148a).
+const DefaultYScrollSpeed = 1.0

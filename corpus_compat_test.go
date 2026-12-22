@@ -140,7 +140,9 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 var numericKeys = map[string]bool{
 	"zoffset": true, "zoffsetlink": true, "localcoord": true, "xscale": true, "yscale": true,
 	"boundleft": true, "boundright": true, "boundhigh": true, "boundlow": true,
-	"startx": true, "starty": true, "tension": true, "verticalfollow": true, "floortension": true, "zoomout": true, "zoomin": true,
+	"startx": true, "starty": true, "tension": true, "verticalfollow": true, "floortension": true, "tensionlow": true, "tensionhigh": true,
+	"overdrawhigh": true, "overdrawlow": true, "cuthigh": true, "cutlow": true, "yscrollspeed": true,
+	"lowestcap": true, "zboundtop": true, "zboundbot": true, "autozoom": true, "zoomout": true, "zoomin": true,
 	"near": true, "far": true, "fov": true, "yshift": true,
 	"screenleft": true, "screenright": true, "leftbound": true, "rightbound": true,
 	"topbound": true, "botbound": true, "p1startz": true, "p2startz": true,
@@ -149,6 +151,7 @@ var numericKeys = map[string]bool{
 	"depthtoscreen": true, "topz": true, "botz": true, "topscale": true, "botscale": true,
 	"id": true, "spriteno": true, "actionno": true, "layerno": true, "start": true,
 	"delta": true, "tile": true, "tilespacing": true, "scalestart": true, "scaledelta": true,
+	"yscalestart": true, "yscaledelta": true, "window": true, "windowdelta": true,
 	"looptime": true, "time": true, "ctrlid": true, "value": true, "x": true, "y": true,
 }
 

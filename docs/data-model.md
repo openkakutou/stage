@@ -45,6 +45,19 @@ Stage-level settings, sourced from the `.def` `[BGDef]`, `[StageInfo]`, and
 | `Tension` | `[Camera]` `tension` | Distance from the screen edge at which a player pushes the camera; `50` when `[Camera]` is present but omits it |
 | `VerticalFollow` | `[Camera]` `verticalfollow` | How far the camera follows a fighter up, a `*float64` (JSON `verticalFollow`). `nil`/`null` means the key is absent, with or without a `[Camera]` section, and Ikemen GO then uses `DefaultVerticalFollow` (`0.2`, camera.go:81): read `nil` as `0.2`, never as `0`. A written `0` is a non-nil `0` (no follow) |
 | `FloorTension` | `[Camera]` `floortension` | Vertical offset added to the highest fighter before `VerticalFollow` applies; `0` when absent |
+| `TensionLow` | `[Camera]` `tensionlow` | A `*int` (JSON `tensionLow`): `nil`/`null` when the key is absent. Writing the key, `0` included, switches Ikemen GO to another way of following height that ignores `VerticalFollow` and `FloorTension` (stage.go:1442-1445, camera.go:508-543); a negative `VerticalFollow` switches it too (camera.go:169-171) |
+| `TensionHigh` | `[Camera]` `tensionhigh` | `0` when absent; Ikemen GO reads it only when `tensionlow` is also written, so ignore it while `TensionLow` is `nil` |
+| `OverdrawHigh`, `OverdrawLow` | `[Camera]` `overdrawhigh`/`overdrawlow` | Pixels layers may be drawn beyond the top/bottom of the screen; `0` when absent, a negative value reads as `0` (stage.go:2201-2202) |
+| `CutHigh`, `CutLow` | `[Camera]` `cuthigh`/`cutlow` | How a stage taller than the screen is cropped (camera.go:145-160). `CutHigh` is `0` when absent. `CutLow` is a `*int`: `nil` means Ikemen GO computes it (localcoord height - zoffset - 5% of the localcoord height, camera.go:145-147), never `0` |
+| `YScrollSpeed` | `[Camera]` `yscrollspeed` | A `*float64`: `nil` means `DefaultYScrollSpeed` (`1`, camera.go:92); a value below `0` or from `1` up does not damp (camera.go:704) |
+| `LowestCap` | `[Camera]` `lowestcap` | `false` when absent (camera.go:357) |
+| `ZBoundTop`, `ZBoundBot` | `[Camera]` `zboundtop`/`zboundbot` | Bounds of the camera's depth offset (camera.go:473-474); `0` when absent |
+| `AutoZoom` | `[Camera]` `autozoom` | `false` when absent; Ikemen GO then also sets zoom range and speeds (stage.go:1423-1440), which this library does not apply |
+
+Every camera number above is in the stage's localcoord units: Ikemen GO does
+not rescale them when it reads the file, it multiplies them by its local scale
+where it uses them.
+
 | `ZoomOut`, `ZoomIn` | `[Camera]` `zoomout`/`zoomin` | Camera's zoom scale range |
 | `ModelFile` | `[BGDef]` `model` | Path to the stage's 3D model file (`.gltf`/`.glb`) — Ikemen GO extension, empty for a 2D stage |
 | `Near`, `Far`, `FOV`, `YShift` | `[Camera]` `near`/`far`/`fov`/`yshift` | 3D-only camera settings applied when rendering a model-based stage |
@@ -69,6 +82,10 @@ different subset of the remaining fields.
 | `DeltaX`, `DeltaY` | `delta` | Scroll ratio per unit of camera movement (fractional — this is how parallax depth is expressed) |
 | `TileX`, `TileY` | `tile` | Tiling repetition per axis: `0` none, `1` infinite, `>1` a fixed count |
 | `TileSpacingX`, `TileSpacingY` | `tilespacing` | Pixel gap between repeated tiles |
+| `YScaleStart` | `yscalestart` | Parallax only: the vertical scale reference, a `*float64`; `nil` when absent, and Ikemen GO then uses `DefaultYScaleStart` (`100`, stage.go:181). Applied as `100 / (YScaleStart + YScaleDelta * camera height)` (stage.go:663-667) |
+| `YScaleDelta` | `yscaledelta` | Parallax only: change of the vertical scale per unit of camera height; `0` when absent. Read next to `YScaleStart` |
+| `Window` | `window` | A `*[4]int` (x1, y1, x2, y2, inclusive): clipping rectangle. `nil` when absent or given fewer than four values, which Ikemen GO ignores: no clipping |
+| `WindowDeltaX`, `WindowDeltaY` | `windowdelta` | How the window moves with the camera; `0` when absent |
 
 `SpriteRef{Group, Image}` mirrors `.def`'s `spriteno` pair — the same
 (group, image) addressing scheme `sff` sprite sheets use. `SpriteRef` also

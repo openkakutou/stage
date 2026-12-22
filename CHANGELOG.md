@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-22
+
+### Added
+- The other settings Ikemen GO reads for the camera's height and the vertical drawing of a stage are read and saved: `tensionlow` and `tensionhigh`, `overdrawhigh` and `overdrawlow`, `cuthigh` and `cutlow`, `yscrollspeed`, `lowestcap`, `zboundtop` and `zboundbot`, `autozoom`; and for a layer `window`, `windowdelta`, and a parallax layer's `yscalestart` and `yscaledelta`. A setting whose absence means something to Ikemen GO (`tensionlow`, `cutlow`, `yscrollspeed`, `window`, `yscalestart`) says when it is absent.
+
+### Fixed
+- A setting written twice keeps its first value, and a section written twice is read once, as in Ikemen GO. Of 58 real stages, Church Beach changes: its zoom and its camera tension are now the ones Ikemen GO uses.
+
 ## [0.22.0] - 2026-12-22
 
 ### Added
@@ -195,7 +203,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/openkakutou/stage/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/openkakutou/stage/compare/v0.21.4...v0.22.0
 [0.21.4]: https://github.com/openkakutou/stage/compare/v0.21.3...v0.21.4
 [0.21.3]: https://github.com/openkakutou/stage/compare/v0.21.2...v0.21.3

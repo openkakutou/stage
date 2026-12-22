@@ -55,9 +55,21 @@ assert(stage?.bgDef?.spriteFile === "stage0.sff", `stage spriteFile is "stage0.s
 assert(stage?.bgDef?.zOffset === 220, `stage zOffset is 220 (got: ${stage?.bgDef?.zOffset})`);
 assert(stage?.bgDef?.verticalFollow === 0.35, `stage verticalFollow is 0.35 (got: ${stage?.bgDef?.verticalFollow})`);
 assert(stage?.bgDef?.floorTension === 24, `stage floorTension is 24 (got: ${stage?.bgDef?.floorTension})`);
+assert(stage?.bgDef?.tensionLow === 120, `stage tensionLow is 120 (got: ${stage?.bgDef?.tensionLow})`);
+assert(stage?.bgDef?.tensionHigh === 420, `stage tensionHigh is 420 (got: ${stage?.bgDef?.tensionHigh})`);
+assert(stage?.bgDef?.overdrawHigh === 100, `stage overdrawHigh is 100 (got: ${stage?.bgDef?.overdrawHigh})`);
+assert(stage?.bgDef?.cutLow === 25, `stage cutLow is 25 (got: ${stage?.bgDef?.cutLow})`);
+assert(stage?.bgDef?.cutHigh === 0, `stage cutHigh is 0 (got: ${stage?.bgDef?.cutHigh})`);
+assert(stage?.bgDef?.yScrollSpeed === 0.5, `stage yScrollSpeed is 0.5 (got: ${stage?.bgDef?.yScrollSpeed})`);
+assert(stage?.bgDef?.lowestCap === true && stage?.bgDef?.autoZoom === true, "stage lowestCap and autoZoom are true");
 assert(Array.isArray(stage?.elements) && stage.elements.length === 3, "stage has 3 BG elements");
 assert(stage?.elements?.[1]?.type === "parallax", `second element is parallax (got: ${stage?.elements?.[1]?.type})`);
 assert(stage?.elements?.[2]?.type === "anim", `third element is anim (got: ${stage?.elements?.[2]?.type})`);
+assert(stage?.elements?.[1]?.yScaleStart === 450, `parallax yScaleStart is 450 (got: ${stage?.elements?.[1]?.yScaleStart})`);
+assert(stage?.elements?.[1]?.yScaleDelta === 1.1, `parallax yScaleDelta is 1.1 (got: ${stage?.elements?.[1]?.yScaleDelta})`);
+assert(JSON.stringify(stage?.elements?.[1]?.window) === "[0,0,639,479]", `parallax window is [0,0,639,479] (got: ${JSON.stringify(stage?.elements?.[1]?.window)})`);
+assert(stage?.elements?.[1]?.windowDeltaY === 0.25, `parallax windowDeltaY is 0.25 (got: ${stage?.elements?.[1]?.windowDeltaY})`);
+assert(stage?.elements?.[0]?.window === null, "an element without window has window null");
 assert(stage?.elements?.[2]?.actionNumber === 200, `third element's actionNumber is 200 (got: ${stage?.elements?.[2]?.actionNumber})`);
 
 // --- load: the raw animation block referenced by the anim element is exposed ---

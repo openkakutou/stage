@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Vertical camera and layer keys not read yet
@@ -12,5 +12,8 @@ Counted on 2026-12-22 in the 58 stage files of the `ikemen-quick-versus` collect
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Each key is read with Ikemen GO's default, or its absence is recorded with the reason
-- [ ] The parsed values reach the WASM output, and an unedited file stays identical on saving
+- [x] Each key is read with Ikemen GO's default, or its absence is recorded with the reason
+- [x] The parsed values reach the WASM output, and an unedited file stays identical on saving
+
+## Result
+Every key is read, and `yscalestart` with them. From the source, neither `overdrawhigh` nor `cuthigh` covers the strip seen on JB Jungle: the first only widens the drawing during a screen shake (src/stage.go:2198-2210), the second chooses how a stage taller than the screen is cropped (src/camera.go:145-160). Whether Ikemen GO shows the strip too is not verified.

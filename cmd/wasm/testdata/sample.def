@@ -20,6 +20,13 @@ zoomout = 0.75
 zoomin = 1.5
 verticalfollow = 0.35
 floortension = 24
+tensionlow = 120
+tensionhigh = 420
+overdrawhigh = 100
+cutlow = 25
+yscrollspeed = 0.5
+lowestcap = 1
+autozoom = 1
 
 [PlayerInfo]
 leftbound = -1000
@@ -35,6 +42,10 @@ start = 0,0
 type = parallax
 spriteno = 1,0
 delta = 0.5,0.8
+yscalestart = 450
+yscaledelta = 1.1
+window = 0,0,639,479
+windowdelta = 0.5,0.25
 start = 10,20
 
 [BG torch]

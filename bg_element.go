@@ -125,4 +125,30 @@ type BGElement struct {
 	// Ikemen GO reads them only for a parallax element without "width".
 	XScaleTop    float64 `json:"xScaleTop"`
 	XScaleBottom float64 `json:"xScaleBottom"`
+	// YScaleStart is a parallax element's vertical scale reference (.def BG
+	// element "yscalestart", stage.go:447). nil when the key is absent:
+	// Ikemen GO then uses DefaultYScaleStart (stage.go:181), so a consumer
+	// reads "nil means DefaultYScaleStart", never "nil means 0". Ikemen GO
+	// draws the element at a vertical scale of 100 / (YScaleStart +
+	// YScaleDelta * camera height), camera height being the camera's y less a
+	// positive boundhigh scaled by the element's delta (stage.go:653-667).
+	// Read for a parallax element only.
+	YScaleStart *float64 `json:"yScaleStart"`
+	// YScaleDelta changes a parallax element's vertical scale per unit of
+	// camera height (.def BG element "yscaledelta", stage.go:448); 0 when
+	// absent. Read for a parallax element only, next to YScaleStart.
+	YScaleDelta float64 `json:"yScaleDelta"`
+	// Window is the rectangle (x1, y1, x2, y2, inclusive, in the stage's
+	// localcoord units) the element is clipped to (.def BG element "window",
+	// stage.go:471-472). nil when absent or given fewer than four values, which
+	// Ikemen GO ignores: the element is then not clipped.
+	Window *[4]int `json:"window"`
+	// WindowDeltaX and WindowDeltaY move the window with the camera (.def BG
+	// element "windowdelta", stage.go:477); 0 when absent.
+	WindowDeltaX float64 `json:"windowDeltaX"`
+	WindowDeltaY float64 `json:"windowDeltaY"`
 }
+
+// DefaultYScaleStart is the vertical scale reference Ikemen GO gives a
+// parallax element without a "yscalestart" key (stage.go:181 @ 54d4148a).
+const DefaultYScaleStart = 100.0
