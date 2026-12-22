@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: []
 ---
 # The transparency of the layers
@@ -9,5 +9,8 @@ A layer's `trans` (add, add1, addalpha, sub...) and `alpha` are not read: `BGEle
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] `trans` and `alpha` are read as Ikemen GO reads them for each element type, an animated layer's own frames included, and give the source and destination factors in effect
-- [ ] They reach the WASM output and are saved; an unedited file stays identical
+- [x] `trans` and `alpha` are read as Ikemen GO reads them for each element type, an animated layer's own frames included, and give the source and destination factors in effect
+- [x] They reach the WASM output and are saved; an unedited file stays identical
+
+## Result
+`ResolveBGBlend` (and the WASM's `resolveBGBlends`) gives the mode and the two factors in effect at a tick, a frame's own transparency included. An unknown word, which makes Ikemen GO refuse the stage, is read as absent. An action's `Interpolate Blend` is not read.

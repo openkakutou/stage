@@ -595,6 +595,9 @@ func writeBGElementSection(w io.Writer, el BGElement) error {
 	if err := writeBGElementWindowKeys(w, el); err != nil {
 		return err
 	}
+	if err := writeBGElementBlendKeys(w, el); err != nil {
+		return err
+	}
 	if _, err := fmt.Fprintln(w); err != nil {
 		return fmt.Errorf("stage: writing section separator: %w", err)
 	}
@@ -699,7 +702,7 @@ func writeBGAnimationBlocks(w io.Writer, s Stage) error {
 }
 
 // writeBGAnimationBlock writes one "[Begin Action N]" block: a frame line
-// per BGAnimFrame (group,image,0,0,time -- X/Y/Flip/Blend aren't modeled on
+// per BGAnimFrame (group,image,0,0,time[, , blend] -- X/Y/Flip aren't modeled on
 // BGAnimFrame, see .vibe/decisions/006) and a "Loopstart" marker only when
 // LoopStart is non-zero, mirroring character/air's own Serialize
 // convention for the identical underlying syntax.
@@ -714,7 +717,7 @@ func writeBGAnimationBlock(w io.Writer, actionNumber int, anim BGAnimation) erro
 				return fmt.Errorf("stage: writing Loopstart marker for action %d: %w", actionNumber, err)
 			}
 		}
-		if _, err := fmt.Fprintf(w, "%d,%d, 0,0, %d\n", frame.Sprite.Group, frame.Sprite.Image, frame.Time); err != nil {
+		if _, err := fmt.Fprintf(w, "%d,%d, 0,0, %d%s\n", frame.Sprite.Group, frame.Sprite.Image, frame.Time, frameBlendSuffix(frame)); err != nil {
 			return fmt.Errorf("stage: writing action %d frame %d: %w", actionNumber, i, err)
 		}
 	}
@@ -729,6 +732,36 @@ func writeBGAnimationBlock(w io.Writer, actionNumber int, anim BGAnimation) erro
 
 	if _, err := fmt.Fprintln(w); err != nil {
 		return fmt.Errorf("stage: writing action %d separator: %w", actionNumber, err)
+	}
+	return nil
+}
+
+// frameBlendSuffix is the ", , blend" a frame line ends with when the frame
+// has a blend (the flip field before it is not modeled and left empty).
+func frameBlendSuffix(frame BGAnimFrame) string {
+	if frame.Blend == "" {
+		return ""
+	}
+	return ", , " + frame.Blend
+}
+
+// writeBGElementBlendKeys writes el's "trans", "alpha" and "mask", each only
+// when the element has it: an absent key stays absent.
+func writeBGElementBlendKeys(w io.Writer, el BGElement) error {
+	if el.Trans != nil {
+		if _, err := fmt.Fprintf(w, "trans = %s\n", *el.Trans); err != nil {
+			return fmt.Errorf("stage: writing trans: %w", err)
+		}
+	}
+	if el.Alpha != nil {
+		if _, err := fmt.Fprintf(w, "alpha = %d,%d\n", el.Alpha[0], el.Alpha[1]); err != nil {
+			return fmt.Errorf("stage: writing alpha: %w", err)
+		}
+	}
+	if el.Mask != nil {
+		if _, err := fmt.Fprintf(w, "mask = %d\n", *el.Mask); err != nil {
+			return fmt.Errorf("stage: writing mask: %w", err)
+		}
 	}
 	return nil
 }

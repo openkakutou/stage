@@ -1,19 +1,21 @@
 package stage
 
 import (
+	"os"
 	"regexp"
 	"testing"
 )
 
-func TestVersion_IsNonEmptySemanticVersionString(t *testing.T) {
-	if Version == "" {
-		t.Fatal("Version must not be empty")
-	}
-	matched, err := regexp.MatchString(`^\d+\.\d+\.\d+$`, Version)
+func TestVersion_IsTheLatestReleaseOfTheChangelog(t *testing.T) {
+	changelog, err := os.ReadFile("CHANGELOG.md")
 	if err != nil {
-		t.Fatalf("regexp error: %v", err)
+		t.Fatal(err)
 	}
-	if !matched {
-		t.Fatalf("Version %q is not a semantic version string", Version)
+	latest := regexp.MustCompile(`(?m)^## \[(\d+\.\d+\.\d+)\]`).FindSubmatch(changelog)
+	if latest == nil {
+		t.Fatal("CHANGELOG.md has no released version")
+	}
+	if Version != string(latest[1]) {
+		t.Errorf("Version = %q, CHANGELOG.md's latest release is %q", Version, latest[1])
 	}
 }

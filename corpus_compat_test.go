@@ -61,6 +61,8 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 	ctrlTypeCounts := map[string]int{}
 	ctrlDefCount, ctrlCount := 0, 0
 	trailingTextFiles := map[string]int{}
+	transCounts := map[string]int{}
+	var blendFailures []string
 
 	for _, path := range files {
 		data, err := os.ReadFile(path)
@@ -79,6 +81,16 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 			continue
 		}
 		parsed++
+		for _, el := range s.Elements {
+			if el.Trans != nil {
+				transCounts[strings.ToLower(*el.Trans)]++
+			}
+			blend := ResolveBGBlend(el, s.Animations[el.ActionNumber], 0)
+			outOfRange := blend.Src < 0 || blend.Src > 255 || blend.Dst < 0 || blend.Dst > 255
+			if outOfRange || blend.Src+blend.Dst == 256 {
+				blendFailures = append(blendFailures, fmt.Sprintf("%s: layer %s resolves to %d,%d", path, el.Name, blend.Src, blend.Dst))
+			}
+		}
 		for _, def := range s.BGCtrlDefs {
 			ctrlDefCount++
 			for _, c := range def.Controllers {
@@ -116,6 +128,8 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 
 	t.Logf("corpus BGCtrl: %d BGCtrlDef groups, %d BGCtrl blocks, per type: %v", ctrlDefCount, ctrlCount, ctrlTypeCounts)
 
+	t.Logf("corpus layers per trans word: %s", formatCounts(transCounts))
+
 	t.Logf("corpus numbers with trailing text, key -> file count: %s", formatCounts(trailingTextFiles))
 
 	report := func(label string, failures []string) {
@@ -128,6 +142,7 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 		}
 		t.Errorf("%d %s (showing up to %d):\n%s", len(failures), label, max, strings.Join(failures[:max], "\n"))
 	}
+	report("layer(s) resolved to blend factors Ikemen GO cannot hold", blendFailures)
 	report("file(s) failed to parse with an undocumented error", parseFailures)
 	report("file(s) failed the Document byte-exact round trip", docFailures)
 	report("file(s) failed the SerializeDef byte-exact round trip on an unmodified save", serializeFailures)
@@ -153,7 +168,7 @@ var numericKeys = map[string]bool{
 	"depthtoscreen": true, "topz": true, "botz": true, "topscale": true, "botscale": true,
 	"id": true, "spriteno": true, "actionno": true, "layerno": true, "start": true,
 	"delta": true, "tile": true, "tilespacing": true, "scalestart": true, "scaledelta": true,
-	"yscalestart": true, "yscaledelta": true, "window": true, "windowdelta": true,
+	"yscalestart": true, "yscaledelta": true, "alpha": true, "mask": true, "window": true, "windowdelta": true,
 	"looptime": true, "time": true, "ctrlid": true, "value": true, "x": true, "y": true,
 }
 

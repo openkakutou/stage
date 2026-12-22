@@ -36,6 +36,7 @@ func main() {
 		"resolveSprites":         js.FuncOf(resolveSprites),
 		"loadSpriteSheet":        js.FuncOf(loadSpriteSheet),
 		"resolveBGCtrlState":     js.FuncOf(resolveBGCtrlState),
+		"resolveBGBlends":        js.FuncOf(resolveBGBlends),
 	}))
 
 	// Registering js.FuncOf callbacks does not keep the Go runtime alive on
@@ -439,4 +440,52 @@ func resolveBGCtrlStateResult(states []any, err error) map[string]any {
 		return map[string]any{"states": nil, "error": err.Error()}
 	}
 	return map[string]any{"states": states, "error": nil}
+}
+
+// bgBlendRequest is one entry of resolveBGBlends's input array: a BG element
+// as load returns it, its animation (null for a layer that shows a single
+// sprite) and how far into it the layer is.
+type bgBlendRequest struct {
+	Element      stage.BGElement    `json:"element"`
+	Animation    *stage.BGAnimation `json:"animation"`
+	ElapsedTicks int                `json:"elapsedTicks"`
+}
+
+// resolveBGBlends is OpenKakutouStage.resolveBGBlends(requestsJSON) as seen
+// from JS: requestsJSON is a JSON-encoded array of { element, animation,
+// elapsedTicks } requests. Returns { blends, error }: blends has one
+// { mode, src, dst, masked } per request, in the same order (stage.ResolveBGBlend);
+// error is only set (blends null) when requestsJSON cannot be parsed or the
+// argument count is wrong. Never throws.
+func resolveBGBlends(this js.Value, args []js.Value) any {
+	defer func() {
+		// See load's identical recover().
+		recover()
+	}()
+
+	if len(args) != 1 {
+		return resolveBGBlendsResult(nil, fmt.Errorf("OpenKakutouStage.resolveBGBlends: expected 1 argument (requestsJSON), got %d", len(args)))
+	}
+	var requests []bgBlendRequest
+	if err := json.Unmarshal([]byte(args[0].String()), &requests); err != nil {
+		return resolveBGBlendsResult(nil, fmt.Errorf("OpenKakutouStage.resolveBGBlends: requestsJSON: %w", err))
+	}
+	blends := make([]any, len(requests))
+	for i, req := range requests {
+		var anim stage.BGAnimation
+		if req.Animation != nil {
+			anim = *req.Animation
+		}
+		blend := stage.ResolveBGBlend(req.Element, anim, req.ElapsedTicks)
+		blends[i] = map[string]any{"mode": string(blend.Mode), "src": blend.Src, "dst": blend.Dst, "masked": blend.Masked}
+	}
+	return resolveBGBlendsResult(blends, nil)
+}
+
+// resolveBGBlendsResult builds the { blends, error } return shape.
+func resolveBGBlendsResult(blends []any, err error) map[string]any {
+	if err != nil {
+		return map[string]any{"blends": nil, "error": err.Error()}
+	}
+	return map[string]any{"blends": blends, "error": nil}
 }

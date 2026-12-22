@@ -7,6 +7,10 @@ package stage
 type BGAnimFrame struct {
 	Sprite SpriteRef `json:"sprite"`
 	Time   int       `json:"time"`
+	// Blend is the frame's transparency field as written, the seventh of
+	// "group,image,x,y,time,flip,blend" (for example "A", "AS128D64", "SS");
+	// empty when absent. ResolveBGBlend reads it.
+	Blend string `json:"blend"`
 }
 
 // BGAnimation is one "[Begin Action N]" block: an ordered sequence of
@@ -75,11 +79,19 @@ func ResolveParallaxPosition(element BGElement, cameraX, cameraY float64) (x, y 
 // frames carry no positive Time at all (so it can never actually advance or
 // loop) all resolve to the blank "no sprite" sentinel instead.
 func ResolveAnimationFrame(anim BGAnimation, elapsedTicks int) SpriteRef {
+	return resolveFrame(anim, elapsedTicks).Sprite
+}
+
+// blankFrame is the frame resolveFrame falls back to.
+var blankFrame = BGAnimFrame{Sprite: blankSpriteRef}
+
+// resolveFrame is ResolveAnimationFrame returning the whole frame.
+func resolveFrame(anim BGAnimation, elapsedTicks int) BGAnimFrame {
 	if len(anim.Frames) == 0 {
-		return blankSpriteRef
+		return blankFrame
 	}
 	if anim.LoopStart < 0 || anim.LoopStart >= len(anim.Frames) {
-		return blankSpriteRef
+		return blankFrame
 	}
 
 	last := len(anim.Frames) - 1
@@ -89,7 +101,7 @@ func ResolveAnimationFrame(anim BGAnimation, elapsedTicks int) SpriteRef {
 
 	firstPassDuration := totalDuration(anim.Frames)
 	if firstPassDuration <= 0 {
-		return blankSpriteRef
+		return blankFrame
 	}
 
 	if elapsedTicks < 0 {
@@ -103,7 +115,7 @@ func ResolveAnimationFrame(anim BGAnimation, elapsedTicks int) SpriteRef {
 	loopFrames := anim.Frames[anim.LoopStart:]
 	loopDuration := totalDuration(loopFrames)
 	if loopDuration <= 0 {
-		return blankSpriteRef
+		return blankFrame
 	}
 
 	loopElapsed := (elapsedTicks - firstPassDuration) % loopDuration
@@ -112,7 +124,7 @@ func ResolveAnimationFrame(anim BGAnimation, elapsedTicks int) SpriteRef {
 
 // holdingFrame resolves an animation whose last frame has Time -1: the
 // timed frames before it play once, then the last frame stays.
-func holdingFrame(frames []BGAnimFrame, elapsedTicks int) SpriteRef {
+func holdingFrame(frames []BGAnimFrame, elapsedTicks int) BGAnimFrame {
 	last := len(frames) - 1
 	played := totalDuration(frames[:last])
 	if elapsedTicks < 0 {
@@ -121,7 +133,7 @@ func holdingFrame(frames []BGAnimFrame, elapsedTicks int) SpriteRef {
 	if elapsedTicks < played {
 		return frameAtOffset(frames[:last], elapsedTicks)
 	}
-	return frames[last].Sprite
+	return frames[last]
 }
 
 // totalDuration sums the positive Time of every frame in frames, treating a
@@ -137,10 +149,10 @@ func totalDuration(frames []BGAnimFrame) int {
 }
 
 // frameAtOffset walks frames, accumulating each positive-Time frame's
-// duration, and returns the sprite of the frame whose span contains offset.
+// duration, and returns the frame whose span contains offset.
 // Callers must ensure frames has at least one frame with a positive Time
 // and 0 <= offset < totalDuration(frames).
-func frameAtOffset(frames []BGAnimFrame, offset int) SpriteRef {
+func frameAtOffset(frames []BGAnimFrame, offset int) BGAnimFrame {
 	elapsed := 0
 	for _, f := range frames {
 		if f.Time <= 0 {
@@ -148,10 +160,10 @@ func frameAtOffset(frames []BGAnimFrame, offset int) SpriteRef {
 		}
 		elapsed += f.Time
 		if offset < elapsed {
-			return f.Sprite
+			return f
 		}
 	}
 	// Unreachable given the caller contract above, but returning the last
 	// frame's sprite rather than panicking keeps this defensive.
-	return frames[len(frames)-1].Sprite
+	return frames[len(frames)-1]
 }

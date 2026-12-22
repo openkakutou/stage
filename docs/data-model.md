@@ -121,6 +121,16 @@ different subset of the remaining fields.
 | `YScaleDelta` | `yscaledelta` | Parallax only: change of the vertical scale per unit of camera height; `0` when absent. Read next to `YScaleStart` |
 | `Window` | `window` | A `*[4]int` (x1, y1, x2, y2, inclusive): clipping rectangle. `nil` when absent or given fewer than four values, which Ikemen GO ignores: no clipping |
 | `WindowDeltaX`, `WindowDeltaY` | `windowdelta` | How the window moves with the camera; `0` when absent |
+| `Trans` | `trans` | A `*string`: the word as written; `nil` when absent. Ikemen GO accepts `add`, `add1`, `addalpha`, `sub`, `subadd`, `none` and `default`, in any case, and nothing else (no prefix; any other word makes it refuse the stage, this library keeps the word and reads it as `default`) |
+| `Alpha` | `alpha` | A `*[2]int`: the key as written, unclamped; a missing second part is the `trans` word's default (`add`, `sub`: 255; `add1`: 128; `addalpha`: 0). `nil` when absent. Ikemen GO reads it only after `add`, `add1`, `addalpha` and `sub`, clamping both parts to 0-255 |
+| `Mask` | `mask` | A `*int`: the key as written; `nil` when absent. Ikemen GO reads it for a layer that draws one sprite (not an action): non-zero makes palette index 0 transparent, `0` or absent leaves it opaque |
+
+The factors in effect come from `ResolveBGBlend(element, animation,
+elapsedTicks)` (see [docs/api.md](api.md#resolvebgblend)); `Trans`, `Alpha`
+and `Mask` are for saving. `add`, `add1`, `addalpha`, `sub` and `subadd` decide
+the blend and mask palette index 0; with `none`, `default` or no `trans`, the
+current frame's own transparency is drawn (stage.go:380-433, anim.go:971-990
+@ 54d4148a).
 
 `SpriteRef{Group, Image}` mirrors `.def`'s `spriteno` pair — the same
 (group, image) addressing scheme `sff` sprite sheets use. `SpriteRef` also
@@ -137,8 +147,8 @@ An animated element's (`Type == BGElementAnim`) frame sequence — the
 identical underlying file syntax per MUGEN's stage documentation.
 Populated by `Parse` into `Stage.Animations`, keyed by action number — a
 block can appear anywhere in the file, not necessarily next to the
-element(s) that reference it. Only `Sprite`/`Time` are read from each
-frame line; `.air`'s optional `x`/`y`/`flip`/`blend` fields aren't modeled
+element(s) that reference it. Only `Sprite`, `Time` and `Blend` are read from each
+frame line; `.air`'s optional `x`/`y`/`flip` fields aren't modeled
 here (see `.vibe/decisions/006`). See [docs/api.md](api.md#resolveanimationframe).
 
 | Field | Type | Meaning |
@@ -152,6 +162,7 @@ here (see `.vibe/decisions/006`). See [docs/api.md](api.md#resolveanimationframe
 |---|---|---|
 | `Sprite` | `SpriteRef` | Which sprite this frame displays |
 | `Time` | `int` | How many ticks to hold this frame before advancing |
+| `Blend` | `string` | The frame's transparency field as written (seventh field: `A`, `A1`, `AS128D64`, `S`, `SS…`, `SA`, `SAS…`); empty when absent |
 
 `ResolveAnimationFrame(anim BGAnimation, elapsedTicks int) SpriteRef`
 (see [docs/api.md](api.md#resolveanimationframe)) resolves which frame is

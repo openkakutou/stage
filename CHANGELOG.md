@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-22
+
+### Added
+- A layer's transparency is read and saved: `trans`, `alpha` and `mask`, and the transparency of each frame of an animated layer. `ResolveBGBlend`, and `resolveBGBlends` in the web build, give the way the layer is blended at a given moment, as Ikemen GO does.
+
+### Fixed
+- `Version` names the released version again: it had stayed at 0.22.0.
+
 ## [0.25.0] - 2026-12-22
 
 ### Added
@@ -217,7 +225,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/openkakutou/stage/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/openkakutou/stage/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/openkakutou/stage/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/openkakutou/stage/compare/v0.22.0...v0.23.0

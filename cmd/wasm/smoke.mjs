@@ -217,6 +217,29 @@ assert(typeof argCountAnimResult.error === "string" && argCountAnimResult.error.
 const afterAnimResult = globalThis.OpenKakutouStage.load(defBytes);
 assert(afterAnimResult.error === null, "module still works after the resolveAnimationFrames calls");
 
+// --- resolveBGBlends: the written keys come back from load, the factors in effect from the call ---
+const cloud = stage.elements[1];
+assert(cloud.trans === "addalpha" && JSON.stringify(cloud.alpha) === "[128,0]" && cloud.mask === 1, `cloud keeps trans, alpha and mask as written (got: ${cloud.trans} ${JSON.stringify(cloud.alpha)} ${cloud.mask})`);
+assert(stage.elements[0].trans === null && stage.elements[0].alpha === null && stage.elements[0].mask === null, "an element without blend keys has them null");
+assert(stage.animations["200"].frames[1].blend === "A1" && stage.animations["200"].frames[0].blend === "", "the frame's blend field is kept");
+const blendResult = globalThis.OpenKakutouStage.resolveBGBlends(
+	JSON.stringify([
+		{ element: stage.elements[0], animation: null, elapsedTicks: 0 },
+		{ element: cloud, animation: null, elapsedTicks: 0 },
+		{ element: stage.elements[2], animation: torch, elapsedTicks: 0 },
+		{ element: stage.elements[2], animation: torch, elapsedTicks: 12 },
+	]),
+);
+assert(blendResult.error === null, `resolveBGBlends reports no error (got: ${blendResult.error})`);
+assert(blendResult.blends[0].mode === "none" && blendResult.blends[0].src === 255 && blendResult.blends[0].dst === 0 && blendResult.blends[0].masked === false, `plain sprite is opaque (got: ${JSON.stringify(blendResult.blends[0])})`);
+assert(blendResult.blends[1].mode === "add" && blendResult.blends[1].src === 128 && blendResult.blends[1].dst === 0 && blendResult.blends[1].masked === true, `cloud is add 128,0 masked (got: ${JSON.stringify(blendResult.blends[1])})`);
+assert(blendResult.blends[2].mode === "none" && blendResult.blends[2].src === 255, `torch frame 0 is opaque (got: ${JSON.stringify(blendResult.blends[2])})`);
+assert(blendResult.blends[3].mode === "add" && blendResult.blends[3].src === 255 && blendResult.blends[3].dst === 128, `torch frame 1 is add 255,128 (got: ${JSON.stringify(blendResult.blends[3])})`);
+const badBlendResult = globalThis.OpenKakutouStage.resolveBGBlends("not json");
+assert(badBlendResult.blends === null && typeof badBlendResult.error === "string" && badBlendResult.error.length > 0, "resolveBGBlends malformed JSON: blends null, error set");
+const noArgBlendResult = globalThis.OpenKakutouStage.resolveBGBlends();
+assert(noArgBlendResult.blends === null && typeof noArgBlendResult.error === "string", "resolveBGBlends missing argument: error set");
+
 // --- resolveBGCtrlState: controller-driven layer state over several ticks ---
 const ctrlStage = {
 	elements: [{ name: "a", id: 1 }, { name: "b", id: 2 }],

@@ -20,7 +20,7 @@ never touch it.
 
 ## JS API
 
-The module registers a single global on `js.Global()` with six functions.
+The module registers a single global on `js.Global()` with seven functions.
 
 ### Loading a stage
 
@@ -107,6 +107,21 @@ each holding one `{ name, visible, enabled, offsetX, offsetY, animAction }`
 per BG element (`animAction` is `-1` when not overridden); `error` is set
 (and `states` null) only for unparsable JSON or a wrong argument count.
 Never throws. Rules: [decision 012](../.vibe/decisions/012-resolve-bgctrl-state-timing-and-targeting.md) [decision 014](../.vibe/decisions/014-bgctrl-ctrlid-lists-and-sine-controllers.md) and [decision 016](../.vibe/decisions/016-bgctrl-time-windows-as-ikemen-go.md).
+
+### Resolving layer transparency
+
+```js
+globalThis.OpenKakutouStage.resolveBGBlends(requestsJSON)
+```
+
+`requestsJSON` is an array of `{ element, animation, elapsedTicks }` (the
+element as `load` returns it, its `stage.animations[actionNumber]` or `null`
+for a layer that shows one sprite). Returns `{ blends, error }`: `blends` has
+one `{ mode, src, dst, masked }` per request, in order (`ResolveBGBlend`,
+see [docs/api.md](api.md#resolvebgblend)); `error` is set (and `blends` null)
+only for unparsable JSON or a wrong argument count. Never throws. `load` also
+returns each element's `trans`, `alpha` and `mask` as written (`null` when
+absent) and each frame's `blend`.
 
 ### Resolving animation frames
 
@@ -266,7 +281,7 @@ for (const result of results) {
 `cmd/wasm/smoke.mjs` is a Node.js harness that loads a built module the
 same way a browser would (via `wasm_exec.js`) and exercises both the
 nominal path and error paths for `load`, `save`, `resolveAnimationFrames`,
-`resolveSprites` and `resolveBGCtrlState` — the closest thing to `go test` this file has, since
+`resolveSprites`, `resolveBGBlends` and `resolveBGCtrlState` — the closest thing to `go test` this file has, since
 `syscall/js` code cannot run under the plain Go toolchain:
 
 ```sh

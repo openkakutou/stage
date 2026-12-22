@@ -147,6 +147,20 @@ type BGElement struct {
 	// element "windowdelta", stage.go:477); 0 when absent.
 	WindowDeltaX float64 `json:"windowDeltaX"`
 	WindowDeltaY float64 `json:"windowDeltaY"`
+	// Trans is the "trans" word as written (.def BG element "trans", read by
+	// Ikemen GO as add, add1, addalpha, sub, subadd, none or default, in any
+	// case, stage.go:381-421). nil when the key is absent. Use ResolveBGBlend
+	// for the factors in effect.
+	Trans *string `json:"trans"`
+	// Alpha is the "alpha" key as written, unclamped, a missing second part
+	// replaced by the trans word's default (.def BG element "alpha"). nil when
+	// the key is absent. Ikemen GO reads it only after add, add1, addalpha and
+	// sub (stage.go:425-433); ResolveBGBlend gives the factors in effect.
+	Alpha *[2]int `json:"alpha"`
+	// Mask is the "mask" key as written (.def BG element "mask"); nil when
+	// absent. Ikemen GO reads it for a layer that draws a single sprite only:
+	// non-zero makes palette index 0 transparent (stage.go:331-337).
+	Mask *int `json:"mask"`
 }
 
 // DefaultYScaleStart is the vertical scale reference Ikemen GO gives a

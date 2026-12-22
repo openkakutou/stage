@@ -386,8 +386,13 @@ func applyBGElementKeys(el *BGElement, keys []bgKeyLine) {
 	if el.Type == BGElementUntyped {
 		return
 	}
+	alpha := ""
 	for _, k := range keys {
 		if strings.TrimSpace(k.value) == "" {
+			continue
+		}
+		if strings.EqualFold(k.key, "alpha") {
+			alpha = k.value
 			continue
 		}
 		isSpriteOrAction := strings.EqualFold(k.key, "spriteno") || strings.EqualFold(k.key, "actionno")
@@ -396,6 +401,22 @@ func applyBGElementKeys(el *BGElement, keys []bgKeyLine) {
 		}
 		parseBGElementKey(el, k.key, k.value)
 	}
+	if alpha != "" {
+		readBGElementAlpha(el, alpha)
+	}
+}
+
+// readBGElementAlpha reads an "alpha" value once "trans" is known: Ikemen GO
+// starts from the trans word's factors, so a missing part keeps that default
+// (src/stage.go:425-433 @ 54d4148a).
+func readBGElementAlpha(el *BGElement, value string) {
+	word := ""
+	if el.Trans != nil {
+		word = *el.Trans
+	}
+	alpha := [2]int{255, layerBlendOf(word).dst}
+	readIntsForStage(value, &alpha[0], &alpha[1])
+	el.Alpha = &alpha
 }
 
 // bgElementName reports whether raw (a section header's trimmed inner text,
@@ -733,6 +754,13 @@ func parseBGElementKey(el *BGElement, key, value string) {
 		readWindow(value, &el.Window)
 	case strings.EqualFold(key, "windowdelta"):
 		readFloatsForStage(value, &el.WindowDeltaX, &el.WindowDeltaY)
+	case strings.EqualFold(key, "trans"):
+		word := value
+		el.Trans = &word
+	case strings.EqualFold(key, "mask"):
+		mask := 0
+		readInts(value, &mask)
+		el.Mask = &mask
 	}
 }
 
@@ -785,7 +813,7 @@ func startsAsFrameLine(line string) bool {
 // underlying ".air"-syntax "group,image,x,y,time[,flip[,blend]]" shape
 // character/air's own frame lines use (this repo cannot depend on
 // character, so this is a small, local reimplementation covering only what
-// BGAnimFrame models). x/y/flip/blend, if present, are not stored -- see
+// BGAnimFrame models). x/y/flip, if present, are not stored; the blend (seventh field) is -- see
 // .vibe/decisions/006. Group, image and time are read with Atoi, so a blank
 // or trailing-text field never fails (ReadAnimFrame, anim.go:45-70 @
 // 54d4148a); only fewer than 5 fields does.
@@ -795,7 +823,11 @@ func parseBGAnimFrameLine(line string) (BGAnimFrame, error) {
 		return BGAnimFrame{}, fmt.Errorf("malformed frame line %q: expected at least 5 comma-separated fields", line)
 	}
 	sprite := SpriteRef{Group: atoi(fields[0]), Image: atoi(fields[1])}
-	return BGAnimFrame{Sprite: sprite, Time: atoi(fields[4])}, nil
+	frame := BGAnimFrame{Sprite: sprite, Time: atoi(fields[4])}
+	if len(fields) > 6 {
+		frame.Blend = strings.TrimSpace(fields[6])
+	}
+	return frame, nil
 }
 
 // parseFloatTriple parses a "a,b,c" comma-separated triple of floats, used

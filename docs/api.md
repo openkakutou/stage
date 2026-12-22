@@ -313,6 +313,23 @@ any element regardless of `Type` — it only reads `StartX`/`StartY`/
 `DeltaX`/`DeltaY`, never panics, and accepts negative deltas (the format
 allows them) without special-casing.
 
+## `ResolveBGBlend`
+
+```go
+func ResolveBGBlend(el BGElement, anim BGAnimation, elapsedTicks int) BGBlend
+```
+
+The transparency a layer is drawn with, as Ikemen GO resolves it: `Mode`
+(`none`, `add`, `sub`, `subadd`), `Src` and `Dst` (0 to 255; `Src` weighs the
+sprite, `Dst` what is behind it; a sum of 256 becomes 255) and `Masked`
+(palette index 0 transparent). Pass the element's action as `anim` and the
+ticks elapsed in it, or the zero `BGAnimation` for a layer that shows one
+sprite. A `trans` of `add`, `add1`, `addalpha`, `sub` or `subadd` decides the
+blend (with `alpha` for the first four) and the frame's own is ignored; `none`,
+`default` or no `trans` draws the current frame's `Blend`. An action's
+`Interpolate Blend` is not read. `BGElement.Trans`, `Alpha` and `Mask` hold
+what is written, `nil` when absent, and a save writes only the ones present.
+
 ## `ResolveAnimationFrame`
 
 ```go
