@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-22
+
+### Fixed
+- The sprites of an SFF v2 sheet that reuse another sprite's image are read (sff v0.10.4).
+
 ## [0.28.0] - 2026-12-22
 
 ### Added
@@ -247,7 +252,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.28.1...HEAD
+[0.28.1]: https://github.com/openkakutou/stage/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/openkakutou/stage/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/openkakutou/stage/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/openkakutou/stage/compare/v0.25.0...v0.26.0
