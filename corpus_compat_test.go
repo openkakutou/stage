@@ -117,6 +117,10 @@ func TestCorpusCompat_RealDefFiles_ParseSuccessRate(t *testing.T) {
 		} else if !bytes.Equal(out, data) {
 			serializeFailures = append(serializeFailures, fmt.Sprintf("%s: not byte-exact on an unmodified save (got %d bytes, want %d)", path, len(out), len(data)))
 		}
+
+		if s.BGdef.ModelFile != "" {
+			serializeFailures = append(serializeFailures, freshSaveChangesModelStage(path, s)...)
+		}
 	}
 
 	successRate := 0.0
@@ -220,4 +224,26 @@ func formatCounts(counts map[string]int) string {
 		pairs[i] = fmt.Sprintf("%s=%d", key, counts[key])
 	}
 	return strings.Join(pairs, " ")
+}
+
+// freshSaveChangesModelStage writes s afresh (Serialize), reads it back and
+// reports what the save changed on a model stage: the ground line Ikemen GO
+// uses, or which 3D keys the file writes (a save must add none).
+func freshSaveChangesModelStage(path string, s Stage) []string {
+	var buf bytes.Buffer
+	if err := Serialize(&buf, s); err != nil {
+		return []string{fmt.Sprintf("%s: serializing a model stage: %v", path, err)}
+	}
+	again, err := Parse(&buf)
+	if err != nil {
+		return []string{fmt.Sprintf("%s: parsing a model stage's fresh save: %v", path, err)}
+	}
+	var failures []string
+	if again.BGdef.ResolvedZOffset != s.BGdef.ResolvedZOffset {
+		failures = append(failures, fmt.Sprintf("%s: a fresh save moves the ground line from %d to %d", path, s.BGdef.ResolvedZOffset, again.BGdef.ResolvedZOffset))
+	}
+	if again.Written3D != s.Written3D {
+		failures = append(failures, fmt.Sprintf("%s: a fresh save changes the 3D keys written: %+v, was %+v", path, again.Written3D, s.Written3D))
+	}
+	return failures
 }

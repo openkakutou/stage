@@ -26,10 +26,13 @@ type BGdef struct {
 	// [StageInfo] "zoffsetlink"); nil when absent (Ikemen GO's -1,
 	// stage.go:1151). ZOffset keeps the value as written.
 	ZOffsetLink *int `json:"zOffsetLink"`
-	// ResolvedZOffset is the ground line Ikemen GO actually uses: ZOffset
-	// plus int(start y * YScale) of the first BG element whose ID equals
-	// ZOffsetLink (stage.go:1749-1761), or ZOffset when there is no link
-	// or no such element. Computed by Parse; Serialize ignores it.
+	// ResolvedZOffset is the ground line Ikemen GO actually uses. For a
+	// stage with a model file and a "[Model]" section it is worked out from
+	// the model's place and ignores ZOffset (stage.go:1526-1527); otherwise
+	// it starts from ZOffset. A link then adds int(start y * YScale) of the
+	// first BG element whose ID equals ZOffsetLink (stage.go:1749-1761); with
+	// no link or no such element nothing is added. Computed by Parse;
+	// Serialize ignores it.
 	ResolvedZOffset int `json:"resolvedZOffset"`
 	// CameraStartX and CameraStartY are the camera's starting position
 	// (.def [Camera] "startx"/"starty"), 0 when absent (stage.go:1374).
@@ -150,8 +153,11 @@ type BGdef struct {
 	ModelFile string `json:"modelFile"`
 	// Near, Far, FOV, and YShift are 3D-only camera settings applied when
 	// rendering a model-based stage, alongside the existing ZoomOut/ZoomIn
-	// (.def [Camera] "near"/"far"/"fov"/"yshift"). Zero-valued (unused) for
-	// a traditional 2D stage.
+	// (.def [Camera] "near"/"far"/"fov"/"yshift"). For a model stage Parse
+	// gives the value in effect: the one written, else Ikemen GO's
+	// DefaultNear, DefaultFar and DefaultFOV (YShift 0); Stage.Written3D
+	// tells which were written. Zero-valued (unused) for a traditional 2D
+	// stage.
 	Near   float64 `json:"near"`
 	Far    float64 `json:"far"`
 	FOV    float64 `json:"fov"`
@@ -169,6 +175,15 @@ type BGdef struct {
 	XScale float64 `json:"xScale"`
 	YScale float64 `json:"yScale"`
 }
+
+// Ikemen GO's defaults for a model stage's absent keys (camera.go:91 and
+// model.go:422 @ 54d4148a).
+const (
+	DefaultFOV        = 40.0
+	DefaultNear       = 0.1
+	DefaultFar        = 10000.0
+	DefaultModelScale = 1.0
+)
 
 // DefaultVerticalFollow is the vertical follow Ikemen GO applies when a stage
 // has no "verticalfollow" key (camera.go:81 @ 54d4148a).

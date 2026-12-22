@@ -40,7 +40,8 @@ Stage-level settings, sourced from the `.def` `[BGDef]`, `[StageInfo]`, and
 |---|---|---|
 | `SpriteFile` | `[BGDef]` `spr` | Path to the stage's `.sff` sprite sheet |
 | `LocalCoordWidth`, `LocalCoordHeight` | `[StageInfo]` `localcoord` | Coordinate space element positions are expressed in |
-| `ZOffset` | `[StageInfo]` `zoffset` | Ground level's vertical distance from the top of the local coordinate space |
+| `ZOffset` | `[StageInfo]` `zoffset` | Ground level's vertical distance from the top of the local coordinate space, as written |
+| `ResolvedZOffset` | computed by `Parse` | The ground line Ikemen GO uses: for a stage with a model file and a `[Model]` section, the one worked out from the model's place (see "3D stage extension"), whatever `zoffset` says; otherwise `ZOffset`; plus the `zoffsetlink` element's start. Read this, not `ZOffset`, to place the fighters |
 | `XScale`, `YScale` | `[StageInfo]` `xscale`/`yscale` | Horizontal/vertical factor applied when drawing this stage's 2D BG element sprites — lets a stage author sprite art at a resolution other than `LocalCoordWidth`/`LocalCoordHeight` and scale it down (or up) at draw time. Default to `1` (no scaling) when `[StageInfo]` is present but omits them; stay at the Go zero value (`0`) when the file has no `[StageInfo]` section at all (see `.vibe/decisions/009`) |
 | `Tension` | `[Camera]` `tension` | Distance from the screen edge at which a player pushes the camera; `50` whenever the key is absent, with or without a `[Camera]` section (camera.go:85), so `0` is a written `0` (no tension; a negative value acts as `0`, camera.go:361) |
 | `VerticalFollow` | `[Camera]` `verticalfollow` | How far the camera follows a fighter up, a `*float64` (JSON `verticalFollow`). `nil`/`null` means the key is absent, with or without a `[Camera]` section, and Ikemen GO then uses `DefaultVerticalFollow` (`0.2`, camera.go:81): read `nil` as `0.2`, never as `0`. A written `0` is a non-nil `0` (no follow) |
@@ -72,7 +73,7 @@ autozoom values; a written key always wins, stage.go:1423-1441).
 
 | `ZoomOut`, `ZoomIn` | `[Camera]` `zoomout`/`zoomin` | Camera's zoom scale range |
 | `ModelFile` | `[BGDef]` `model` | Path to the stage's 3D model file (`.gltf`/`.glb`) — Ikemen GO extension, empty for a 2D stage |
-| `Near`, `Far`, `FOV`, `YShift` | `[Camera]` `near`/`far`/`fov`/`yshift` | 3D-only camera settings applied when rendering a model-based stage |
+| `Near`, `Far`, `FOV`, `YShift` | `[Camera]` `near`/`far`/`fov`/`yshift` | 3D-only camera settings applied when rendering a model-based stage. For a model stage they hold the value in effect: the one written, else `DefaultNear` (0.1), `DefaultFar` (10000), `DefaultFOV` (40); `YShift` 0. `0` for a 2D stage |
 
 ## `PlayerStarts`
 
@@ -205,9 +206,34 @@ alone — notably, the model file path itself lives in `[BGDef]`'s `model`
 key, not inside `[Model]`, and `[Model]` is a single stage-wide section,
 never one per named mesh the way `[BG <name>]` is per layer.
 
+### The ground line and the values in effect
+
+For a stage with a model file and a `[Model]` section, Ikemen GO ignores the
+`.def`'s `zoffset` and works the ground line out from the model's place
+(`src/stage.go:1526-1527`), in 32-bit floats and truncated to an integer, H being the
+localcoord height:
+
+```
+posMul  = tan(fov/2) * -offset.z / (H/2)
+zoffset = int(H/2 - offset.y/posMul - yshift*H/2)
+```
+
+`BGdef.ResolvedZOffset` holds it (then adds the `zoffsetlink` element's start,
+as for any stage); `BGdef.ZOffset` keeps the written value. A model file with
+no `[Model]` section, or a `[Model]` with no model file, keeps its written
+`zoffset`; so does an `offset.z` of `0` (the default), whose division has no
+integer. `xscale`, `yscale` and `hires` do not enter the formula.
+
+`Near`, `Far`, `FOV` and `Model.ScaleX/Y/Z` hold the value in effect, the
+Ikemen GO default for an absent key. `Stage.Written3D` (`Written3DKeys`) tells
+which keys and which section the file wrote: `Serialize` writes a 3D key only
+when it was written or differs from its default, and an empty `[Model]` not at
+all, since its presence alone changes the ground line.
+
 ### `Model`
 
-3D model placement and lighting, from the `.def` `[Model]` section:
+3D model placement and lighting, from the `.def` `[Model]` section. For a
+model stage `ScaleX/Y/Z` are 1 when `scale` is absent:
 
 | Field | `.def` origin | Meaning |
 |---|---|---|

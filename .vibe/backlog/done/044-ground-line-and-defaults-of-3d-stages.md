@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: []
 ---
 # The ground line and the defaults of a 3D stage
@@ -14,5 +14,8 @@ The library ignores it (`resolveZOffset`, parser.go): the fighters' ground is wr
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] `ZOffset` is Ikemen GO's on the 32 stages, a 2D stage keeping its own
-- [ ] The absent keys have Ikemen GO's defaults, and a save writes none that was absent
+- [x] `ZOffset` is Ikemen GO's on the 32 stages, a 2D stage keeping its own
+- [x] The absent keys have Ikemen GO's defaults, and a save writes none that was absent
+
+## Result
+`BGdef.ResolvedZOffset` is Ikemen GO's on the 32 stages, the same values as the renderer checked against it; 31 change, the ten Marvel vs Capcom 2 ones from 660 to 431. `Stage.Written3D` tells the written keys from the absent ones. Not handled: `environmentintensity`, 1 by default in Ikemen GO when an environment is given; no stage of the collection has one.

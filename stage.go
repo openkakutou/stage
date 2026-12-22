@@ -53,6 +53,11 @@ type Stage struct {
 	// GO's 3D stage extension. Zero-valued (unused) unless BGdef.ModelFile
 	// names a model file.
 	Model Model `json:"model"`
+	// Written3D records which of the 3D keys the source wrote, since
+	// BGdef.Near/Far/FOV/YShift and Model's offset and scale hold the value
+	// in effect (Ikemen GO's default when absent). Serialize writes a key
+	// only when it was written or its value differs from the default.
+	Written3D Written3DKeys `json:"written3D"`
 	// Scaling is this stage's 3D perspective-scaling settings. Zero-valued
 	// (unused) unless BGdef.ModelFile names a model file.
 	Scaling Scaling `json:"scaling"`

@@ -132,6 +132,17 @@ const saveNewResult = globalThis.OpenKakutouStage.save(new Uint8Array(0), JSON.s
 assert(saveNewResult.error === null, `save (new stage) reports no error (got: ${saveNewResult.error})`);
 assert(new TextDecoder().decode(saveNewResult.bytes).includes("new.sff"), "save (new stage) output contains the new spriteFile");
 
+// --- a model stage: ground line, defaults in effect, and an edit that adds no absent key ---
+const modelDefBytes = new TextEncoder().encode("[StageInfo]\nzoffset = 7\n[BGdef]\nmodel = s.glb\n[Model]\noffset = 0,-0.15,-0.7\n");
+const modelStage = JSON.parse(globalThis.OpenKakutouStage.load(modelDefBytes).stage);
+assert(modelStage.bgDef.resolvedZOffset === 190, `model stage resolvedZOffset is 190 (got: ${modelStage.bgDef.resolvedZOffset})`);
+assert(modelStage.bgDef.zOffset === 7, `model stage zOffset keeps the written 7 (got: ${modelStage.bgDef.zOffset})`);
+assert(modelStage.bgDef.fov === 40 && modelStage.bgDef.near === 0.1 && modelStage.bgDef.far === 10000, "model stage absent fov, near, far read as Ikemen GO's 40, 0.1, 10000");
+assert(modelStage.written3D.modelSection === true && modelStage.written3D.fov === false, "model stage written3D tells [Model] written and fov absent");
+modelStage.name = "Renamed";
+const modelSaved = new TextDecoder().decode(globalThis.OpenKakutouStage.save(modelDefBytes, JSON.stringify(modelStage)).bytes);
+assert(modelSaved.includes("zoffset = 7") && !/^(near|far|fov|scale) =/m.test(modelSaved), "model stage save keeps the written zoffset and adds no absent key");
+
 // --- save: malformed JSON returns a descriptive error instead of throwing ---
 const saveBadJSONResult = globalThis.OpenKakutouStage.save(defBytes, "not json");
 assert(saveBadJSONResult.bytes === null, "save (malformed JSON) returns null bytes");

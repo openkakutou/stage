@@ -51,8 +51,8 @@ func Serialize(w io.Writer, s Stage) error {
 	if err := writeBGDefSection(w, s.BGdef); err != nil {
 		return err
 	}
-	if is3D {
-		if err := writeModelSection(w, s.Model); err != nil {
+	if is3D && modelSectionIsWritten(s) {
+		if err := writeModelSection(w, s); err != nil {
 			return err
 		}
 	}
@@ -202,15 +202,39 @@ func writeBGDefSection(w io.Writer, bgdef BGdef) error {
 	return nil
 }
 
-func writeModelSection(w io.Writer, m Model) error {
+// modelSectionIsWritten tells whether "[Model]" has anything to say: it was
+// in the source, or the stage has a model placement that differs from Ikemen
+// GO's. An empty "[Model]" is not written, because its presence alone makes
+// Ikemen GO work the ground line out from the model (stage.go:1513-1527).
+func modelSectionIsWritten(s Stage) bool {
+	return s.Written3D.ModelSection || modelOffsetIsWritten(s) || modelScaleIsWritten(s) ||
+		s.Model.Environment != "" || s.Model.EnvironmentIntensity != 0
+}
+
+func modelOffsetIsWritten(s Stage) bool {
+	m := s.Model
+	return s.Written3D.ModelOffset || m.OffsetX != 0 || m.OffsetY != 0 || m.OffsetZ != 0
+}
+
+func modelScaleIsWritten(s Stage) bool {
+	m := s.Model
+	return s.Written3D.ModelScale || m.ScaleX != DefaultModelScale || m.ScaleY != DefaultModelScale || m.ScaleZ != DefaultModelScale
+}
+
+func writeModelSection(w io.Writer, s Stage) error {
+	m := s.Model
 	if _, err := fmt.Fprintln(w, "[Model]"); err != nil {
 		return fmt.Errorf("stage: writing [Model] header: %w", err)
 	}
-	if _, err := fmt.Fprintf(w, "offset = %s,%s,%s\n", formatStageFloat(m.OffsetX), formatStageFloat(m.OffsetY), formatStageFloat(m.OffsetZ)); err != nil {
-		return fmt.Errorf("stage: writing offset: %w", err)
+	if modelOffsetIsWritten(s) {
+		if _, err := fmt.Fprintf(w, "offset = %s,%s,%s\n", formatStageFloat(m.OffsetX), formatStageFloat(m.OffsetY), formatStageFloat(m.OffsetZ)); err != nil {
+			return fmt.Errorf("stage: writing offset: %w", err)
+		}
 	}
-	if _, err := fmt.Fprintf(w, "scale = %s,%s,%s\n", formatStageFloat(m.ScaleX), formatStageFloat(m.ScaleY), formatStageFloat(m.ScaleZ)); err != nil {
-		return fmt.Errorf("stage: writing scale: %w", err)
+	if modelScaleIsWritten(s) {
+		if _, err := fmt.Fprintf(w, "scale = %s,%s,%s\n", formatStageFloat(m.ScaleX), formatStageFloat(m.ScaleY), formatStageFloat(m.ScaleZ)); err != nil {
+			return fmt.Errorf("stage: writing scale: %w", err)
+		}
 	}
 	if m.Environment != "" {
 		if _, err := fmt.Fprintf(w, "environment = %s\n", m.Environment); err != nil {
@@ -412,15 +436,20 @@ func writeCameraSection(w io.Writer, s Stage) error {
 	}
 	if s.BGdef.ModelFile != "" {
 		threeDFields := []struct {
-			key   string
-			value float64
+			key          string
+			value        float64
+			defaultValue float64
+			written      bool
 		}{
-			{"near", s.BGdef.Near},
-			{"far", s.BGdef.Far},
-			{"fov", s.BGdef.FOV},
-			{"yshift", s.BGdef.YShift},
+			{"near", s.BGdef.Near, DefaultNear, s.Written3D.Near},
+			{"far", s.BGdef.Far, DefaultFar, s.Written3D.Far},
+			{"fov", s.BGdef.FOV, DefaultFOV, s.Written3D.FOV},
+			{"yshift", s.BGdef.YShift, 0, s.Written3D.YShift},
 		}
 		for _, f := range threeDFields {
+			if !f.written && f.value == f.defaultValue {
+				continue
+			}
 			if _, err := fmt.Fprintf(w, "%s = %s\n", f.key, formatStageFloat(f.value)); err != nil {
 				return fmt.Errorf("stage: writing %s: %w", f.key, err)
 			}

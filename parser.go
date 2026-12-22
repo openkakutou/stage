@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -303,7 +304,7 @@ func Parse(r io.Reader) (Stage, error) {
 			}
 			parseBGCtrlKey(currentCtrl, ctrlKeysSeen, key, value)
 		case "model":
-			if err := parseModelKey(&stage.Model, key, value, lineNumber); err != nil {
+			if err := parseModelKey(&stage, key, value, lineNumber); err != nil {
 				return Stage{}, err
 			}
 		case "scaling":
@@ -323,7 +324,9 @@ func Parse(r io.Reader) (Stage, error) {
 
 	applyPlayerStartDefaults(&stage, startKeys, seenSections["playerinfo"])
 	stage.Elements = elements
-	stage.BGdef.ResolvedZOffset = resolveZOffset(stage.BGdef, elements)
+	stage.Written3D.ModelSection = seenSections["model"]
+	applyModelDefaults(&stage)
+	stage.BGdef.ResolvedZOffset = resolveZOffset(stage)
 
 	return stage, nil
 }
@@ -510,12 +513,16 @@ func parseCameraKey(stage *Stage, key, value string) {
 	case strings.EqualFold(key, "zoomin"):
 		readFloats(value, &stage.BGdef.ZoomIn)
 	case strings.EqualFold(key, "near"):
+		stage.Written3D.Near = true
 		readFloats(value, &stage.BGdef.Near)
 	case strings.EqualFold(key, "far"):
+		stage.Written3D.Far = true
 		readFloats(value, &stage.BGdef.Far)
 	case strings.EqualFold(key, "fov"):
+		stage.Written3D.FOV = true
 		readFloats(value, &stage.BGdef.FOV)
 	case strings.EqualFold(key, "yshift"):
+		stage.Written3D.YShift = true
 		readFloats(value, &stage.BGdef.YShift)
 	}
 }
@@ -669,7 +676,8 @@ func playerStartZField(p *PlayerStartZ, key string) *int {
 // parseModelKey applies a single "[Model]" section key=value pair to m.
 // offset and scale stay strict, as in Ikemen GO (strconv.ParseFloat,
 // src/stage.go:1519, 1533 @ 54d4148a).
-func parseModelKey(m *Model, key, value string, lineNumber int) error {
+func parseModelKey(stage *Stage, key, value string, lineNumber int) error {
+	m := &stage.Model
 	switch {
 	case strings.EqualFold(key, "offset"):
 		x, y, z, err := parseFloatTriple(value)
@@ -677,12 +685,14 @@ func parseModelKey(m *Model, key, value string, lineNumber int) error {
 			return fmt.Errorf("stage: line %d: invalid offset %q: %w", lineNumber, value, err)
 		}
 		m.OffsetX, m.OffsetY, m.OffsetZ = x, y, z
+		stage.Written3D.ModelOffset = true
 	case strings.EqualFold(key, "scale"):
 		x, y, z, err := parseFloatTriple(value)
 		if err != nil {
 			return fmt.Errorf("stage: line %d: invalid scale %q: %w", lineNumber, value, err)
 		}
 		m.ScaleX, m.ScaleY, m.ScaleZ = x, y, z
+		stage.Written3D.ModelScale = true
 	case strings.EqualFold(key, "environment"):
 		m.Environment = value
 	case strings.EqualFold(key, "environmentintensity"):
@@ -787,20 +797,82 @@ func readWindow(value string, out **[4]int) {
 	*out = &rect
 }
 
-// resolveZOffset returns the ground line Ikemen GO uses (stage.go:1749-1761):
-// bgdef.ZOffset plus int(start y * YScale) of the first element whose ID
-// equals bgdef.ZOffsetLink, a link of 0 or more only. shortcut: "positionlink" is not modeled, so a
-// linked element's start is not offset by the element it is position-linked to.
-func resolveZOffset(bgdef BGdef, elements []BGElement) int {
-	if bgdef.ZOffsetLink == nil || *bgdef.ZOffsetLink < 0 {
-		return bgdef.ZOffset
-	}
-	for _, el := range elements {
-		if el.ID == *bgdef.ZOffsetLink {
-			return bgdef.ZOffset + int(float64(el.StartY)*bgdef.YScale)
+// resolveZOffset returns the ground line Ikemen GO uses. A stage with a model
+// file and a "[Model]" section gets the one worked out from the model's place
+// (modelZOffset, stage.go:1513-1527), whatever "zoffset" says; any other
+// stage keeps its written one. Then bgdef.ZOffsetLink, when 0 or more, adds
+// int(start y * YScale) of the first element whose ID equals it
+// (stage.go:1749-1761). shortcut: "positionlink" is not modeled, so a
+// linked element's start is not offset by the element it is position-linked
+// to; "hires" is not modeled either, where Ikemen GO doubles the scale used
+// here.
+func resolveZOffset(stage Stage) int {
+	bgdef := stage.BGdef
+	ground := bgdef.ZOffset
+	if bgdef.ModelFile != "" && stage.Written3D.ModelSection {
+		modelGround, ok := modelZOffset(stage)
+		if ok {
+			ground = modelGround
 		}
 	}
-	return bgdef.ZOffset
+	if bgdef.ZOffsetLink == nil || *bgdef.ZOffsetLink < 0 {
+		return ground
+	}
+	for _, el := range stage.Elements {
+		if el.ID == *bgdef.ZOffsetLink {
+			return ground + int(float64(el.StartY)*bgdef.YScale)
+		}
+	}
+	return ground
+}
+
+// modelZOffset works the ground line out from the model's place as Ikemen GO
+// does (src/stage.go:1526-1527 @ 54d4148a), in float32 and truncated to an
+// integer, H being the localcoord height:
+//
+//	posMul = tan(fov/2) * -offset.z / (H/2)
+//	zoffset = int(H/2 - offset.y/posMul - yshift*H/2)
+//
+// ok is false when the result is not a finite integer (offset.z of 0, the
+// default, divides by zero): Ikemen GO then converts a NaN or an infinity,
+// which Go leaves to the platform. shortcut: yshift*H/2 stands for Ikemen GO's
+// yshift*(screen height/2)/game height*H/height scale, equal for an even
+// screen height; revisit if a window with an odd height matters.
+func modelZOffset(stage Stage) (int, bool) {
+	height := float32(stage.BGdef.LocalCoordHeight)
+	fov := float32(stage.BGdef.FOV)
+	yshift := float32(stage.BGdef.YShift)
+	offsetY := float32(stage.Model.OffsetY)
+	offsetZ := float32(stage.Model.OffsetZ)
+	halfFOV := float64(fov*math.Pi/180) / 2
+	posMul := float32(math.Tan(halfFOV)) * -offsetZ / (height / 2)
+	ground := height/2 - offsetY/posMul - yshift*height/2
+	if math.IsNaN(float64(ground)) || math.Abs(float64(ground)) > math.MaxInt32 {
+		return 0, false
+	}
+	return int(int32(ground)), true
+}
+
+// applyModelDefaults gives a model stage the values Ikemen GO uses for the
+// 3D keys the source did not write: fov 40, near 0.1, far 10000 (camera.go:91)
+// and a model scale of 1 (model.go:422). A stage without a model file keeps
+// them at 0: it has no use for them.
+func applyModelDefaults(stage *Stage) {
+	if stage.BGdef.ModelFile == "" {
+		return
+	}
+	if !stage.Written3D.FOV {
+		stage.BGdef.FOV = DefaultFOV
+	}
+	if !stage.Written3D.Near {
+		stage.BGdef.Near = DefaultNear
+	}
+	if !stage.Written3D.Far {
+		stage.BGdef.Far = DefaultFar
+	}
+	if !stage.Written3D.ModelScale {
+		stage.Model.ScaleX, stage.Model.ScaleY, stage.Model.ScaleZ = DefaultModelScale, DefaultModelScale, DefaultModelScale
+	}
 }
 
 // startsAsFrameLine is ReadAnimFrame's first check (anim.go:47-49).

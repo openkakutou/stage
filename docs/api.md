@@ -179,7 +179,13 @@ reads back into an equivalent `Stage`.
   `YShift` keys, and the `[PlayerInfo]` section's `TopBound`/`BottomBound`/
   `PlayerStartZ` keys are written only when `BGdef.ModelFile` is non-empty
   — a 2D (non-model) `Stage` serializes exactly as it did before this 3D
-  extension existed.
+  extension existed. Of those, `near`, `far`, `fov`, `yshift`, `[Model]`'s
+  `offset` and `scale` and the `[Model]` section itself are written only when
+  `Stage.Written3D` says the source wrote them, or when the value differs from
+  Ikemen GO's default (`DefaultNear`, `DefaultFar`, `DefaultFOV`, `0`, `0,0,0`,
+  `1,1,1`), so a save adds no key that was absent. `zoffset` keeps the written
+  value, which Ikemen GO ignores on a model stage; `BGdef.ResolvedZOffset` is
+  the ground line it uses.
 - A `BGElement`'s `spriteno` and `actionno` are written as Ikemen GO reads
   them back:
   - `spriteno` for a normal or parallax element that has a sprite (read from

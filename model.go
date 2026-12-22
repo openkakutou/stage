@@ -29,3 +29,23 @@ type Model struct {
 	// affects the model (.def "[Model]" "environmentintensity").
 	EnvironmentIntensity float64 `json:"environmentIntensity"`
 }
+
+// Written3DKeys records which 3D keys and sections a .def wrote. A model
+// stage's Near, Far, FOV, YShift and Model offset and scale hold the value
+// in effect, Ikemen GO's default when the key is absent, so a written key
+// cannot be told from an absent one by its value alone.
+type Written3DKeys struct {
+	// ModelSection is whether the .def has a "[Model]" section: only then
+	// does Ikemen GO work the ground line out from the model's place.
+	ModelSection bool `json:"modelSection"`
+	// ModelOffset and ModelScale are whether "[Model]" has "offset" and
+	// "scale".
+	ModelOffset bool `json:"modelOffset"`
+	ModelScale  bool `json:"modelScale"`
+	// Near, Far, FOV and YShift are whether "[Camera]" has "near", "far",
+	// "fov" and "yshift".
+	Near   bool `json:"near"`
+	Far    bool `json:"far"`
+	FOV    bool `json:"fov"`
+	YShift bool `json:"yShift"`
+}

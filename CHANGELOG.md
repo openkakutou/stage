@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-22
+
+### Fixed
+- The ground of a stage made of a 3D model is where Ikemen GO puts it, worked out from the model's place instead of the file's `zoffset`: on 31 of 32 real 3D stages the fighters stood too low, almost off the screen on ten of them. A consumer reads it in `ResolvedZOffset`, as before.
+- A 3D stage that does not write its field of view, its near and far distances or its model's scale gets Ikemen GO's defaults instead of 0. `Stage.Written3D` tells what the file wrote, and saving adds no key that was absent.
+
 ## [0.26.0] - 2026-12-22
 
 ### Added
@@ -225,7 +231,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/openkakutou/stage/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/openkakutou/stage/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/openkakutou/stage/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/openkakutou/stage/compare/v0.23.0...v0.24.0
