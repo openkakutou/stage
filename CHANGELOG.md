@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-23
+
+### Changed
+- Opening an SFF v1 sheet over 100 MB takes about 0.2 s in a browser instead of 4 to 6 s (sff v0.11.0). One image that cannot be decoded no longer refuses its whole sheet: the error comes when that sprite is shown.
+
 ## [0.32.0] - 2026-12-22
 
 ### Added
@@ -287,7 +292,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/openkakutou/stage/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/openkakutou/stage/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/openkakutou/stage/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/openkakutou/stage/compare/v0.29.0...v0.30.0
