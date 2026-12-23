@@ -633,3 +633,15 @@ func TestSerialize_SmallAndLargeFloats_WrittenWithoutExponent(t *testing.T) {
 		t.Errorf("output lacks %q:\n%s", want, buf.String())
 	}
 }
+
+func TestSerialize_NameAndAuthorWithAQuoteOrANonUTF8Byte_ReadBackAsWritten(t *testing.T) {
+	s := Stage{Name: "The \"Dojo\"", Author: "\x93\xfa\x96\x7b"}
+	var buf bytes.Buffer
+	if err := Serialize(&buf, s); err != nil {
+		t.Fatal(err)
+	}
+	got := mustParseString(t, buf.String())
+	if got.Name != s.Name || got.Author != s.Author {
+		t.Errorf("read back name %q, author %q; written as\n%q", got.Name, got.Author, buf.String())
+	}
+}

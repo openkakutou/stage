@@ -47,13 +47,28 @@ as gaps, since each has an unambiguous, safe interpretation (see
 `.vibe/decisions/008`). The scan now passes at 100% (58/58 files) against
 the local corpus.
 
+## Real-file save scan
+
+`patch_corpus_test.go`'s `TestPatchCorpus_EachKindOfEdit_ChangesTheLinesOfTheEditedKeysOnly`
+is gated on the same `STAGE_CORPUS_DIR` variable. For every `.def` of the
+collection it makes each kind of edit of backlog item 049 (a camera bound, a
+stage bound, a player start, the name, an element's position, sprite, velocity,
+tile, window and blend, an element added, removed and moved), saves with
+`SerializeDef`, and checks that only the lines expected changed, that the
+other lines are in their place, and that the saved file read again gives the
+stage asked for. It logs the number of files and edits, the most lines one edit
+changed, and the failures. The table tests of `patch_fields_test.go` do the same
+on small fixtures, one field at a time, with the exact bytes expected, and fail
+when a field of `Stage` or `BGElement` has no row.
+
 ## Round-trip guarantees
 
 Every write-path type is covered by its own round-trip suite: `Serialize`
 (fresh-write, semantic round trip through `Parse`, not byte-exact
 preservation) and `Document`/`ParseDocument` (byte-exact for *unmodified*
 content, format-preserving around an edit). `SerializeDef` combines both —
-byte-exact when the edited `Stage` deep-equals the parsed baseline,
-fresh-serialized otherwise — and is the one exercised against both the
+byte-exact when the edited `Stage` deep-equals the parsed baseline, the
+original edited in place (the edited keys' lines only) otherwise, fresh-serialized
+when there is no original — and is the one exercised against both the
 real corpus and the vendored fixtures above, since it's the path a real
 consumer (`stage-editor`) actually saves through.

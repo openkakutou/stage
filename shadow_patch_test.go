@@ -28,14 +28,14 @@ func TestSerializeDef_ShadowEdit_PatchesTheOriginalInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "[Info]\nname = \"X\" ; keep\n[Shadow]\n; shadow comment\nintensity = 50 ; dark\ncolor = 0,0,0\nyscale = 0.5\n\n[BGDef]\nspr = a.sff\n" +
-		"\n[Reflection]\nintensity = 80\nshader.name = \"wave\"\n"
+	want := "[Info]\nname = \"X\" ; keep\n[Shadow]\n; shadow comment\nintensity = 50 ; dark\ncolor = 0,0,0\nyscale = 0.5\n\n" +
+		"[Reflection]\nintensity = 80\nshader.name = \"wave\"\n\n[BGDef]\nspr = a.sff\n"
 	if string(got) != want {
 		t.Errorf("patched text:\n%s\nwant:\n%s", got, want)
 	}
 }
 
-func TestSerializeDef_ShadowKeyBackToItsDefault_KeepsTheLineWithTheDefault(t *testing.T) {
+func TestSerializeDef_ShadowKeyBackToItsDefault_RemovesItsLine(t *testing.T) {
 	doc := mustParseDocumentString(t, shadowOriginal)
 	edited := doc.Stage
 	edited.Shadow.Intensity = 128
@@ -44,7 +44,7 @@ func TestSerializeDef_ShadowKeyBackToItsDefault_KeepsTheLineWithTheDefault(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "[Info]\nname = \"X\" ; keep\n[Shadow]\n; shadow comment\nintensity = 128 ; dark\ncolor = 0,0,0\n\n[BGDef]\nspr = a.sff\n"
+	want := "[Info]\nname = \"X\" ; keep\n[Shadow]\n; shadow comment\ncolor = 0,0,0\n\n[BGDef]\nspr = a.sff\n"
 	if string(got) != want {
 		t.Errorf("patched text:\n%s\nwant:\n%s", got, want)
 	}
@@ -76,13 +76,13 @@ func TestSerializeDef_ShadowEditInCRLFFileWithoutFinalNewline_KeepsTheLineEnds(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "[Shadow]\r\nintensity = 100\r\n[BGDef]\r\nspr = a.sff\r\n\r\n[Reflection]\r\nintensity = 9\r\n"
+	want := "[Shadow]\r\nintensity = 100\r\n\r\n[Reflection]\r\nintensity = 9\r\n\r\n[BGDef]\r\nspr = a.sff"
 	if string(got) != want {
 		t.Errorf("patched text %q, want %q", got, want)
 	}
 }
 
-func TestSerializeDef_ShadowEditTogetherWithAnotherEdit_WritesTheStageAfresh(t *testing.T) {
+func TestSerializeDef_ShadowEditTogetherWithAnotherEdit_PatchesBothInPlace(t *testing.T) {
 	doc := mustParseDocumentString(t, shadowOriginal)
 	edited := doc.Stage
 	edited.Shadow.Intensity = 50
@@ -92,9 +92,9 @@ func TestSerializeDef_ShadowEditTogetherWithAnotherEdit_WritesTheStageAfresh(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	again := mustParseString(t, string(got))
-	if again.Name != "Y" || again.Shadow.Intensity != 50 {
-		t.Errorf("fresh text lost an edit: name %q, intensity %d\n%s", again.Name, again.Shadow.Intensity, got)
+	want := "[Info]\nname = \"Y\" ; keep\n[Shadow]\n; shadow comment\nintensity = 50 ; dark\ncolor = 0,0,0\n\n[BGDef]\nspr = a.sff\n"
+	if string(got) != want {
+		t.Errorf("patched text:\n%s\nwant:\n%s", got, want)
 	}
 }
 

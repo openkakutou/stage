@@ -401,22 +401,22 @@ func TestSerializeDef_UnmodifiedSpritelessAndAnimSpriteElements_ByteIdentical(t 
 	}
 }
 
-func TestSerializeDef_AnimReadWithSpriteAndAction_KeepsActionDropsSprite(t *testing.T) {
+func TestSerializeDef_AnimReadWithSpriteAndAction_KeepsBothLines(t *testing.T) {
 	src := "[BG a]\ntype = anim\nspriteno = 5, 2\nactionno = 3\n\n[Begin Action 3]\n0,0, 0,0, 5\n"
 	out, _ := saveEditedBG(t, src, func(s *Stage) { s.BGdef.LocalCoordWidth = 640 })
 	sec := strings.ToLower(bgSection(t, out, "a"))
 	if !strings.Contains(sec, "actionno = 3") {
 		t.Errorf("section must write actionno = 3, got:\n%s", sec)
 	}
-	if strings.Contains(sec, "spriteno") {
-		t.Errorf("section must not write spriteno next to an action, got:\n%s", sec)
+	if !strings.Contains(sec, "spriteno = 5, 2") {
+		t.Errorf("the spriteno line of the file must stay, got:\n%s", sec)
 	}
 	if !strings.Contains(out, "[Begin Action 3]") {
 		t.Errorf("action block 3 must be kept, got:\n%s", out)
 	}
 }
 
-func TestSerializeDef_AnimReadWithSpriteThenGivenAction_WritesActionNotSprite(t *testing.T) {
+func TestSerializeDef_AnimReadWithSpriteThenGivenAction_WritesTheActionAndKeepsTheSprite(t *testing.T) {
 	cases := map[string]bool{"NoAction cleared": false, "NoAction left true": true}
 	for name, noAction := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -429,8 +429,8 @@ func TestSerializeDef_AnimReadWithSpriteThenGivenAction_WritesActionNotSprite(t 
 			if !strings.Contains(sec, "actionno = 3") {
 				t.Errorf("section must write actionno = 3, got:\n%s", sec)
 			}
-			if strings.Contains(sec, "spriteno") {
-				t.Errorf("section must not write spriteno next to an action, got:\n%s", sec)
+			if !strings.Contains(sec, "spriteno = 5, 2") {
+				t.Errorf("the spriteno line of the file must stay, got:\n%s", sec)
 			}
 		})
 	}

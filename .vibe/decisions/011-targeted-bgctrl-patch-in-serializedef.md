@@ -1,6 +1,6 @@
 ---
 date: 2026-11-07
-status: accepted
+status: superseded by 019
 ---
 # SerializeDef patches the original bytes in place when only BGCtrl data was edited
 

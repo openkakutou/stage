@@ -1,6 +1,6 @@
 ---
 date: 2026-08-25
-status: accepted
+status: accepted, partly superseded by 019
 ---
 # WASM entrypoint mirrors `character`'s `load`/`save` shape and byte-exact-when-unmodified save strategy
 

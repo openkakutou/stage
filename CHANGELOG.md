@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-23
+
+### Changed
+- Saving an edited stage changes the lines of the edited keys only: the comments, `[Begin Action]` blocks, `[Music]` keys, `[Reflection]`, unknown keys and sections, key order, line ends, byte order mark and encoding of the original are kept. A key the file lacks is added at the end of its section, a section it lacks after the one before it; an element, a controller or a group added, removed or moved is one section added, removed or moved. Of the 58 stages of the real collection, 524 edits that rewrote the whole file (up to 1604 lines changed for one key) now change 3 lines at most.
+- `SerializeDef` returns an error naming the field, instead of a text that loses an edit, when the saved text would not read back as the stage asked for (a `;` in a name, a stage `Parse` could not give).
+- `name` and `author` are written between quotes without Go escapes, so a name with a quote or a non-UTF-8 byte reads back as written.
+
 ## [0.33.0] - 2026-12-23
 
 ### Changed
@@ -292,7 +299,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.34.0...HEAD
+[0.34.0]: https://github.com/openkakutou/stage/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/openkakutou/stage/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/openkakutou/stage/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/openkakutou/stage/compare/v0.30.0...v0.31.0

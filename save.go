@@ -15,29 +15,32 @@ import (
 // original is the .def file's own previously loaded bytes — empty when s
 // describes a brand new stage with no original file yet.
 //
-// When original is non-empty and s, once normalized the same way a JSON
-// round trip already normalizes it (see normalizeStageForJSON), is
-// unchanged from what parsing original itself produces, the original bytes
-// are written back out verbatim — a byte-exact round trip, matching
-// Document's existing guarantee. Otherwise (s was edited, or original is
-// empty) fresh text is generated via Serialize, reflecting s's current
-// values without preserving original's comments/ordering — see
-// .vibe/decisions/005-wasm-entrypoint-mirrors-character-load-save-shape.md,
-// mirroring character's own SerializeDef/.vibe/decisions/028.
+// With no original, s is written whole by Serialize. With an original, and s,
+// once normalized the same way a JSON round trip already normalizes it (see
+// normalizeStageForJSON), equal to what parsing original itself produces, the
+// original bytes are written back out verbatim — a byte-exact round trip,
+// matching Document's existing guarantee.
 //
-// When s differs from that baseline only in BGCtrlDefs, with the same
-// number of groups and the same number of controllers in each, the original
-// bytes are patched in place instead: only the lines of the changed
-// groups/controllers are altered (a changed value is replaced on its own
-// line, a new key is appended after the section's last key line, a removed
-// key's line is deleted), so comments, ordering, line endings and every
-// untouched section stay byte-identical. If the edit cannot be patched
-// safely (or the patched text would not parse back to s), the fresh
-// Serialize path above is used. Document is unchanged: mutating
-// Document.Stage still has no effect on Document.Serialize.
+// Otherwise the original is edited in place and only the lines of the edited
+// keys change: a changed value is replaced on its own line (the parts of a
+// list that did not change keep their text), a key the file lacks is added
+// after the last key of its section, a key the model no longer writes loses
+// its line, a section the file lacks is added after the section that precedes
+// it in Serialize's order. An element, a BGCtrl controller or group, or a
+// [Begin Action N] block that is added, removed or moved is one section added,
+// removed or moved. Comments, unknown keys and sections, key order, line ends,
+// a byte order mark and the encoding of every other byte are kept. See
+// .vibe/decisions/019-an-edit-changes-its-own-lines-only.md, which replaces
+// .vibe/decisions/011 and the fresh write of decision 005.
 //
-// A malformed original returns a descriptive error (from ParseDocument)
-// rather than silently falling back to a fresh serialize.
+// The text made is parsed again and must give s (the ground line Parse works
+// out aside). When it does not, SerializeDef returns an error naming the first
+// field that differs, and never a text that loses an edit: s is a stage that
+// Parse could not produce (Hires false with XScaleWritten true), or holds a
+// value the format cannot carry (a ';' in a name). Document is unchanged:
+// mutating Document.Stage still has no effect on Document.Serialize.
+//
+// A malformed original returns a descriptive error (from ParseDocument).
 func SerializeDef(original []byte, s Stage) ([]byte, error) {
 	edited := s
 	normalizeStageForJSON(&edited)
@@ -59,12 +62,7 @@ func SerializeDef(original []byte, s Stage) ([]byte, error) {
 			return buf.Bytes(), nil
 		}
 
-		if patched, ok := patchBGCtrlDefs(original, baseline, edited); ok {
-			return patched, nil
-		}
-		if patched, ok := patchImageSections(original, baseline, edited); ok {
-			return patched, nil
-		}
+		return patchOriginal(original, baseline, edited)
 	}
 
 	var buf bytes.Buffer

@@ -193,47 +193,45 @@ func TestSerializeDef_QuotedValueEdit_KeepsOutputParseable(t *testing.T) {
 	}
 }
 
-func TestSerializeDef_ControllerCountChange_FallsBackToFreshSerialize(t *testing.T) {
+func TestSerializeDef_ControllerCountChange_KeepsTheCommentsOfTheOthers(t *testing.T) {
 	data := readTestdataFile(t, bgctrlFixture)
 	got := editFixture(t, data, func(s *Stage) {
 		s.BGCtrlDefs[0].Controllers = s.BGCtrlDefs[0].Controllers[:2]
 	})
-	if strings.Contains(got, "; toggled on a timer") {
-		t.Error("count change must use the fresh write path (comments dropped)")
-	}
-	if !strings.Contains(got, "[BGCtrl 1]\ntype = visible") {
-		t.Errorf("expected fresh BGCtrl blocks, got:\n%s", got)
+	if !strings.Contains(got, "; toggled on a timer") || strings.Contains(got, "AnimTrans") {
+		t.Errorf("expected the last controller of the group gone and the comments kept, got:\n%s", got)
 	}
 }
 
-func TestSerializeDef_NonBGCtrlEditAlongsideBGCtrl_FallsBackToFreshSerialize(t *testing.T) {
+func TestSerializeDef_NonBGCtrlEditAlongsideBGCtrl_PatchesBothInPlace(t *testing.T) {
 	data := readTestdataFile(t, bgctrlFixture)
 	got := editFixture(t, data, func(s *Stage) {
 		s.Name = "Renamed"
 		s.BGCtrlDefs[0].Controllers[0].Time = 1
 	})
-	if strings.Contains(got, "; trailing comment") || !strings.Contains(got, `name = "Renamed"`) {
-		t.Errorf("expected fresh serialization, got:\n%s", got)
+	want := strings.Replace(string(data), `name = "Rooftop Night"`, `name = "Renamed"`, 1)
+	want = strings.Replace(want, "time = 30\n", "time = 1\n", 1)
+	if got != want {
+		t.Errorf("unexpected patch\n--- got ---\n%s\n--- want ---\n%s", got, want)
 	}
 }
 
-func TestSerializeDef_GroupCountChange_FallsBackToFreshSerialize(t *testing.T) {
+func TestSerializeDef_GroupCountChange_KeepsTheCommentsOfTheOthers(t *testing.T) {
 	data := readTestdataFile(t, bgctrlFixture)
 	got := editFixture(t, data, func(s *Stage) {
 		s.BGCtrlDefs = s.BGCtrlDefs[:2]
 	})
-	if strings.Contains(got, "; lights controller") || strings.Contains(got, "[BGCtrlDef Empty]") {
-		t.Errorf("expected fresh serialization of two groups, got:\n%s", got)
+	if !strings.Contains(got, "; --- lights controller ---") || strings.Contains(got, "[BGCtrlDef Empty]") {
+		t.Errorf("expected the last group gone and the comments kept, got:\n%s", got)
 	}
 }
 
-func TestSerializeDef_UnpatchableValue_FallsBackToFreshSerialize(t *testing.T) {
+func TestSerializeDef_ParamValueThatCannotBeWritten_ReturnsAnError(t *testing.T) {
 	data := readTestdataFile(t, bgctrlFixture)
-	got := editFixture(t, data, func(s *Stage) {
-		s.BGCtrlDefs[0].Controllers[0].Params[0].Value = "a;b"
-	})
-	if strings.Contains(got, "; toggled on a timer") {
-		t.Error("an unreconcilable edit must not be patched in place")
+	s := mustParseBytes(t, data)
+	s.BGCtrlDefs[0].Controllers[0].Params[0].Value = "a;b" // ';' starts a comment
+	if _, err := SerializeDef(data, s); err == nil {
+		t.Error("expected an error, the value would read back as \"a\"")
 	}
 }
 
@@ -299,7 +297,7 @@ func TestSerializeDef_ChangedCtrlIDList_IsWrittenCommaSeparated(t *testing.T) {
 		s.BGCtrlDefs[0].Controllers[0].CtrlIDs = nil
 	})
 	want := strings.Replace(ctrlIDListSrc, "ctrlid = 7,8 ;", "ctrlid = 7, 8, 9 ;", 1)
-	want = strings.Replace(want, "CtrlID = 1,  2\n", "CtrlID = \n", 1)
+	want = strings.Replace(want, "CtrlID = 1,  2\n", "", 1) // an emptied list leaves no line
 	if got != want {
 		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -379,7 +377,7 @@ func TestSerializeDef_ZeroLoopTimeEdit_PatchesOnlyTheLooptimeLines(t *testing.T)
 		s.BGCtrlDefs[1].LoopTime = 0
 	})
 	want := strings.Replace(string(data), "looptime = 120\n", "looptime = 0\n", 1)
-	want = strings.Replace(want, "looptime = 240\n", "looptime = \n", 1) // a blank value reads as no looptime
+	want = strings.Replace(want, "looptime = 240\n", "", 1) // no looptime leaves no line
 	if got != want {
 		t.Fatalf("unexpected patch\n--- got ---\n%s\n--- want ---\n%s", got, want)
 	}

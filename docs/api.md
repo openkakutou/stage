@@ -35,7 +35,7 @@ tolerated and ignored rather than rejected:
 | `[Model]` | `Model` — Ikemen GO's 3D model placement/lighting settings |
 | `[Scaling]` | `Scaling` — Ikemen GO's 3D perspective-scaling settings |
 | `[BG <name>]` (one per layer) | An entry in `Elements`, matched case-insensitively |
-| `[BGCtrlDef <name>]` + following `[BGCtrl <n>]` blocks | An entry in `BGCtrlDefs` (typed `type`/`ctrlID` (a list, `CtrlIDs`)/`time`/`looptime`, other keys raw in `Params`; written by `Serialize`, and an edit to only these entries is patched in place by `SerializeDef`) |
+| `[BGCtrlDef <name>]` + following `[BGCtrl <n>]` blocks | An entry in `BGCtrlDefs` (typed `type`/`ctrlID` (a list, `CtrlIDs`)/`time`/`looptime`, other keys raw in `Params`; written by `Serialize`, and an edit to them is patched in place by `SerializeDef`) |
 | `[Begin Action N]` (one per animated layer's frame sequence) | An entry in `Animations`, keyed by action number — can appear anywhere in the file, not necessarily next to the element(s) referencing it |
 
 `BGdef.ModelFile`, `[Model]`, `[Scaling]`, and the 3D-only `[Camera]`/
@@ -188,9 +188,8 @@ reads back into an equivalent `Stage`.
   not gain one that changes its behaviour.
 - `[Shadow]` and `[Reflection]` are written after `[Bound]`, with the keys
   whose value is not Ikemen GO's default only, and no section when there is
-  none. `SerializeDef` patches an edit confined to `Shadow` and `Reflection`
-  in place: a changed key on its own line, a missing key after the section's
-  last key, a missing section at the end of the file.
+  none. `SerializeDef` patches an edit of them in place, like any other (see
+  `SerializeDef` below).
 - `[PlayerInfo]` start keys (`partnerspacing`, `pNstartx`, `pNstarty`,
   `pNfacing`) are written only when they differ from the default Ikemen GO
   derives, so a stage that gave none gains none. The zoom keys follow the
@@ -274,17 +273,40 @@ stage with no original file yet.
   spuriously treated as an edit) is unchanged from what parsing `original`
   itself produces, the original bytes are written back out verbatim —
   byte-exact, matching `Document`'s guarantee.
-- When the only edit is to the values inside existing `BGCtrlDefs` groups and
-  controllers (same group and controller counts), the original bytes are
-  patched in place: only the edited lines change, and comments, ordering and
-  other sections stay intact. The patch is re-parsed and checked against `s`,
-  falling back to the next case if it cannot be proven equal — see
-  [`.vibe/decisions/011-targeted-bgctrl-patch-in-serializedef.md`](../.vibe/decisions/011-targeted-bgctrl-patch-in-serializedef.md).
-- Otherwise (`s` was edited, or `original` is empty), fresh text is
-  generated via `Serialize`, reflecting `s`'s current values without
-  preserving `original`'s comments/ordering.
+- Otherwise, with an `original`, the original bytes are edited in place and
+  only the lines of the edited keys change: a changed value is replaced on its
+  own line (the parts of a list that did not change keep their text, spacing
+  included), a key the file lacks is added after the last key of its section,
+  a key the model no longer writes loses its line, and a section the file lacks
+  is added after the section that precedes it in `Serialize`'s order. An
+  element, a BGCtrl controller or group, or a `[Begin Action N]` block added,
+  removed or moved is one section added, removed or moved. The line Parse reads
+  is the one changed (the first section of a name, the first line of a key).
+  Comments, unknown keys and sections, key order, line ends, a byte order mark
+  and the bytes of any encoding are kept. The text made is parsed again and
+  must give `s`, the ground line (`ResolvedZOffset`) aside; when it does not,
+  `SerializeDef` returns an error naming the first field that differs, never a
+  text that loses the edit (`s` is a stage `Parse` could not give, such as
+  `Hires` false with `XScaleWritten` true, or holds a value the format cannot
+  carry, such as a `;` in a name). See
+  [`.vibe/decisions/019-an-edit-changes-its-own-lines-only.md`](../.vibe/decisions/019-an-edit-changes-its-own-lines-only.md).
+- With no `original`, fresh text is generated via `Serialize`.
 - A malformed `original` returns a descriptive error (from
-  `ParseDocument`) rather than silently falling back to a fresh serialize.
+  `ParseDocument`).
+
+What an edit still touches beyond its own line:
+
+- A moved element carries the comment lines right above its header, and a blank
+  line is added after it when it was the last section of the file.
+- An edited `[Begin Action N]` block is written again whole: its comments and
+  the lines the model does not hold (`Clsn`) are lost.
+- A value that goes back to the default of a key `Serialize` leaves out (a
+  Shadow key, `lowestcap`, a nil pointer) removes the line, and so does the last
+  key of a section `Serialize` no longer writes (the section goes with it).
+- Editing `localcoord`, or player 1's start, adds the `partnerspacing` and
+  `pNstartx` lines the model's values now need, as Ikemen GO derives the other
+  starts from them.
+- A last line without a line end gets one when a line is written after it.
 
 Mirrors `character`'s own `SerializeDef`/`SerializeAir`/etc. — see
 [`.vibe/decisions/005-wasm-entrypoint-mirrors-character-load-save-shape.md`](../.vibe/decisions/005-wasm-entrypoint-mirrors-character-load-save-shape.md).

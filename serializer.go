@@ -151,12 +151,12 @@ func writeInfoSection(w io.Writer, s Stage) error {
 		return fmt.Errorf("stage: writing [Info] header: %w", err)
 	}
 	if s.Name != "" {
-		if _, err := fmt.Fprintf(w, "name = %q\n", s.Name); err != nil {
+		if _, err := fmt.Fprintf(w, "name = \"%s\"\n", s.Name); err != nil {
 			return fmt.Errorf("stage: writing name: %w", err)
 		}
 	}
 	if s.Author != "" {
-		if _, err := fmt.Fprintf(w, "author = %q\n", s.Author); err != nil {
+		if _, err := fmt.Fprintf(w, "author = \"%s\"\n", s.Author); err != nil {
 			return fmt.Errorf("stage: writing author: %w", err)
 		}
 	}

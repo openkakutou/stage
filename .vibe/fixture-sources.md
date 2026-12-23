@@ -20,6 +20,10 @@ Available interactively for:
 STAGE_CORPUS_DIR=~/workspace/ikemen-quick-versus/stages go test -run TestCorpusCompat -v .
 ```
 
+`patch_corpus_test.go`'s `TestPatchCorpus_EachKindOfEdit_ChangesTheLinesOfTheEditedKeysOnly`
+reads the same corpus (same variable, same skip) and edits each file in memory
+only: nothing of it is written or copied.
+
 `corpus_compat_test.go`'s `TestCorpusCompat_RealDefFiles_ParseSuccessRate`
 is gated on the `STAGE_CORPUS_DIR` env var and skipped entirely when unset
 — this repo's normal test run (CI included) never depends on this corpus
