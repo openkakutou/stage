@@ -855,7 +855,40 @@ func parseBGElementKey(el *BGElement, key, value string) {
 		mask := 0
 		readInts(value, &mask)
 		el.Mask = &mask
+	case el.Type == BGElementVideo:
+		readBGVideoKey(el, key, value)
 	}
+}
+
+// readBGVideoKey reads one of a video element's keys: path, volume, scalemode,
+// scalefilter and loop, kept as written (src/stage.go:236-307 @ 54d4148a).
+func readBGVideoKey(el *BGElement, key, value string) {
+	switch {
+	case strings.EqualFold(key, "path"):
+		videoOf(el).Path = value
+	case strings.EqualFold(key, "volume"):
+		volume := 0
+		readInts(value, &volume)
+		videoOf(el).Volume = &volume
+	case strings.EqualFold(key, "scalemode"):
+		mode := strings.TrimSpace(value)
+		videoOf(el).ScaleMode = &mode
+	case strings.EqualFold(key, "scalefilter"):
+		filter := strings.TrimSpace(value)
+		videoOf(el).ScaleFilter = &filter
+	case strings.EqualFold(key, "loop"):
+		loop := false
+		readBool(value, &loop)
+		videoOf(el).Loop = &loop
+	}
+}
+
+// videoOf is el's video keys, made when there are none yet.
+func videoOf(el *BGElement) *BGVideo {
+	if el.Video == nil {
+		el.Video = &BGVideo{}
+	}
+	return el.Video
 }
 
 // readSine reads a "sin.x" or "sin.y" value as Ikemen GO does: the radius and

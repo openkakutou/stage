@@ -233,6 +233,14 @@ actionno = 0
 type = normal
 spriteno = 1,1
 
+[BG video]
+type = video
+path = a.mp4
+volume = 50
+scalemode = fit
+scalefilter = bilinear
+loop = 1
+
 [Begin Action 9000]
 0,0, 0,0, 5
 1,0, 0,0, 5 ; second
@@ -557,6 +565,11 @@ func elementFieldRows() []fieldRow {
 		elementRow(0, "Alpha[0]", func(e *BGElement) { e.Alpha[0] = 110 }, "alpha = 100, 50\n", "alpha = 110, 50\n", para),
 		elementRow(0, "Alpha[1]", func(e *BGElement) { e.Alpha[1] = 60 }, "alpha = 100, 50\n", "alpha = 100, 60\n", para),
 		elementRow(0, "Mask", func(e *BGElement) { e.Mask = ptrTo(0) }, "mask = 1\n", "mask = 0\n", para),
+		elementRow(5, "Video.Path", func(e *BGElement) { e.Video.Path = "b.webm" }, "path = a.mp4\n", "path = b.webm\n", "BG video"),
+		elementRow(5, "Video.Volume", func(e *BGElement) { e.Video.Volume = ptrTo(70) }, "volume = 50\n", "volume = 70\n", "BG video"),
+		elementRow(5, "Video.ScaleMode", func(e *BGElement) { e.Video.ScaleMode = ptrTo("zoomfill") }, "scalemode = fit\n", "scalemode = zoomfill\n", "BG video"),
+		elementRow(5, "Video.ScaleFilter", func(e *BGElement) { e.Video.ScaleFilter = ptrTo("lanczos") }, "scalefilter = bilinear\n", "scalefilter = lanczos\n", "BG video"),
+		elementRow(5, "Video.Loop", func(e *BGElement) { e.Video.Loop = ptrTo(false) }, "loop = 1\n", "loop = 0\n", "BG video"),
 		elementRow(1, "ActionNumber", func(e *BGElement) { e.ActionNumber = 9001 }, "actionno = 9000\n", "actionno = 9001\n", "BG anim"),
 		elementRow(2, "NoSprite", func(e *BGElement) { e.NoSprite = true }, "spriteno = 0, 0\n", "", "BG zero"),
 		elementRow(3, "NoAction", func(e *BGElement) { e.NoAction = true }, "actionno = 0\n", "", "BG a0"),

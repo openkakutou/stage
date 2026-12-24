@@ -196,7 +196,8 @@ func aspectCorrection(bgdef BGdef, localHeight, localScale, viewHeight float64) 
 // element's state at the tick (ResolveBGCtrlState), the sprite it shows
 // (ResolveAnimationFrame, then the sprite sheet), the camera and the view. It
 // writes into out, whose Drawn is false when Ikemen GO draws nothing: an
-// element hidden by a controller, a dummy, video or untyped element, a sprite
+// element hidden by a controller, a dummy or untyped element, a video the
+// caller gave no size, a sprite
 // of no size, or a window outside the view.
 func PlaceBGElement(s *Stage, index int, state BGLayerState, sprite BGSprite, cam BGCamera, view BGView, out *BGPlacement) {
 	if index < 0 || index >= len(s.Elements) {
@@ -225,8 +226,23 @@ func PlaceBGElements(s *Stage, states []BGLayerState, sprites []BGSprite, cam BG
 			continue
 		}
 		frame.place(&s.Elements[i], states[i], sprites[i], &out[i])
+		if !out[i].finite() {
+			// A number past what a float holds (a delta of 1e308 times a
+			// camera): nothing a caller could draw, and not a value JSON can carry.
+			out[i] = BGPlacement{}
+		}
 	}
 	return out
+}
+
+// finite reports whether every number of the placement is one a caller can use.
+func (p BGPlacement) finite() bool {
+	for _, v := range []float64{p.X, p.Y, p.Width, p.Height, p.BottomX, p.BottomWidth, p.StepX, p.BottomStepX, p.StepY, p.ClipX, p.ClipY, p.ClipW, p.ClipH} {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return false
+		}
+	}
+	return true
 }
 
 // bgQuad is the scales and the shear an element is drawn with.
@@ -270,8 +286,11 @@ func (f *bgFrame) place(el *BGElement, state BGLayerState, sprite BGSprite, out 
 }
 
 // drawsSprite is whether Ikemen GO has a sprite to draw for a type of element.
+// A video element draws the frames of its video as a sprite of the video's
+// size and no axis, the caller giving that size as the element's BGSprite
+// (src/stage.go:774-801 @ 54d4148a); with no size it is drawn nowhere.
 func drawsSprite(t BGElementType) bool {
-	return t == BGElementNormal || t == BGElementAnim || t == BGElementParallax
+	return t == BGElementNormal || t == BGElementAnim || t == BGElementParallax || t == BGElementVideo
 }
 
 // quad works the element's scales, shear and position out (stage.go:570-730).
@@ -436,9 +455,25 @@ func tileRange(origin, low, high, step, limit float64, flag int) (first, count i
 	last := int(math.Ceil((limit-low-origin)/step)) - 1
 	if flag == 1 {
 		first = int(math.Floor((-high-origin)/step)) + 1
-		return first, max(0, last-first+1)
+		return capCopies(first, max(0, last-first+1))
 	}
-	return 0, max(0, min(flag, last+1))
+	return 0, min(maxTileCopies, max(0, min(flag, last+1)))
+}
+
+// maxTileCopies is the most copies of a sprite along one axis that a placement
+// asks a caller to draw. Ikemen GO draws as many as the view holds; a view the
+// size of a screen holds a few hundred, and a step of 0.01 pixel on a view of
+// 1e9 pixels (a caller's mistake or a hostile file) would ask for 1e11. The
+// cap is beyond anything a real stage reaches (backlog item 017).
+const maxTileCopies = 4096
+
+// capCopies keeps the copies nearest to the view's origin when there are too
+// many, and a first copy that is a number a caller can add to.
+func capCopies(first, count int) (int, int) {
+	if count > maxTileCopies {
+		count = maxTileCopies
+	}
+	return first, count
 }
 
 // clip is the element's window on the view (stage.go:715-760) and whether

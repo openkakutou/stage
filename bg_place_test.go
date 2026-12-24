@@ -1,6 +1,7 @@
 package stage
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 )
@@ -528,5 +529,71 @@ func TestPlaceBGElement_FlippedTiles_StepTheSameWayAsUnflippedOnes(t *testing.T)
 	// The axis is at 170; copies cover 120..220 + i*100: i -2..1 touch 0..320.
 	if p.FirstX != -2 || p.CountX != 4 {
 		t.Errorf("tiles on x = first %d count %d, want first -2 count 4", p.FirstX, p.CountX)
+	}
+}
+
+func TestTileRange_CapsTheCopiesOfOneAxis(t *testing.T) {
+	cases := []struct {
+		name              string
+		origin, low, high float64
+		step, limit       float64
+		flag              int
+	}{
+		{"endless tile of a tiny step over a huge view", 0, 0, 10, 0.01, 1e9, 1},
+		{"a count of 1e9 copies", 0, 0, 10, 1, 1e12, 1000000000},
+		{"endless tile, the view far from the origin", -1e15, 0, 10, 0.5, 1e9, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, count := tileRange(c.origin, c.low, c.high, c.step, c.limit, c.flag)
+			if count > maxTileCopies {
+				t.Errorf("count = %d, want at most %d", count, maxTileCopies)
+			}
+		})
+	}
+}
+
+func TestTileRange_KeepsEveryCopyOfARealTile(t *testing.T) {
+	// A 320 pixel view tiled by an 8 pixel sprite: 40 copies, none dropped.
+	first, count := tileRange(0, 0, 8, 8, 320, 1)
+	if count < 40 || count > 42 {
+		t.Errorf("first = %d, count = %d, want about 40 copies", first, count)
+	}
+}
+
+func TestPlaceBGElements_ANumberPastWhatAFloatHoldsIsNotDrawn(t *testing.T) {
+	s := &Stage{
+		BGdef:    BGdef{LocalCoordWidth: 320, LocalCoordHeight: 240, XScale: 1, YScale: 1},
+		Elements: []BGElement{{Type: BGElementParallax, DeltaX: 1e307, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}},
+	}
+	states := []BGLayerState{{Visible: true, Enabled: true}}
+	sprites := []BGSprite{{Width: 8, Height: 8}}
+
+	placed := PlaceBGElements(s, states, sprites, BGCamera{X: 32, Zoom: 1}, BGView{Width: 320, Height: 240}, nil)
+
+	if placed[0].Drawn {
+		t.Errorf("a placement of infinity is drawn: %+v", placed[0])
+	}
+	if _, err := json.Marshal(placed); err != nil {
+		t.Errorf("the placements cannot be made JSON: %v", err)
+	}
+}
+
+func TestPlaceBGElements_AVideoIsPlacedAsASpriteOfTheVideosSize(t *testing.T) {
+	s := &Stage{
+		BGdef:    BGdef{LocalCoordWidth: 320, LocalCoordHeight: 240, XScale: 1, YScale: 1},
+		Elements: []BGElement{{Type: BGElementVideo, StartX: 10, StartY: 20, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}},
+	}
+	states := []BGLayerState{{Visible: true, Enabled: true}}
+	view := BGView{Width: 320, Height: 240}
+
+	withSize := PlaceBGElements(s, states, []BGSprite{{Width: 160, Height: 90}}, BGCamera{Zoom: 1}, view, nil)
+	noSize := PlaceBGElements(s, states, []BGSprite{{}}, BGCamera{Zoom: 1}, view, nil)
+
+	if !withSize[0].Drawn || withSize[0].Width != 160 || withSize[0].Height != 90 {
+		t.Errorf("a video of 160x90 = %+v", withSize[0])
+	}
+	if noSize[0].Drawn {
+		t.Errorf("a video of no known size is drawn: %+v", noSize[0])
 	}
 }

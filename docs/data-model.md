@@ -157,6 +157,7 @@ different subset of the remaining fields.
 | `Sprite` | `spriteno` | Static sprite reference (`SpriteRef{Group, Image}`) — shown by Normal/Parallax, and by an Anim element read with `spriteno` and no `actionno`; zero for dummy, video and untyped |
 | `NoSprite` | absence of `spriteno` | `true` when no `spriteno` was read (key absent, or a type that does not read it); a save then writes none unless an editor sets a non-zero `Sprite` or clears `NoSprite` |
 | `ActionNumber` | `actionno` | `.air` action number this element plays — Anim, and a parallax element or a normal one without `spriteno`; 0 for dummy, video and untyped |
+| `Video` | `path`, `volume`, `scalemode`, `scalefilter`, `loop` | A video element's keys as written (`BGVideo`: `Path`, and `Volume`, `ScaleMode`, `ScaleFilter`, `Loop` as pointers, nil when absent; Ikemen GO's defaults are volume 100, and it refuses an unknown scale mode or filter). Read for `type = video` only (stage.go:236-307) |
 | `NoAction` | absence of `actionno` | `true` when no `actionno` was read; tells an Anim element given only a sprite from one given action 0 |
 | `LayerNo` | `layerno` | Draw order relative to characters: `0` behind, `1` in front |
 | `StartX`, `StartY` | `start` | Starting position, in local coordinate units |

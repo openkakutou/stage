@@ -41,6 +41,13 @@ jobs:
       - name: Test
         run: go test ./...
 
+      - name: Fuzz the readers, a short run of each
+        run: |
+          for target in FuzzParse FuzzParseBackground FuzzParseDocument FuzzSerializeDef; do
+            go test -run '^$' -fuzz "^${target}\$" -fuzztime 10s .
+          done
+          go test -run '^$' -fuzz '^FuzzDraw$' -fuzztime 10s ./cmd/wasm/internal/placer
+
       - name: Build for WebAssembly
         run: GOOS=js GOARCH=wasm go build ./...
 

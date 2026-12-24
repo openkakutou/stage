@@ -651,6 +651,9 @@ func writeBGElementSection(w io.Writer, el BGElement) error {
 	if err := writeBGElementWindowKeys(w, el); err != nil {
 		return err
 	}
+	if err := writeBGVideoKeys(w, el); err != nil {
+		return err
+	}
 	if err := writeBGElementBlendKeys(w, el); err != nil {
 		return err
 	}
@@ -835,6 +838,41 @@ func frameFlipAndBlendSuffix(frame BGAnimFrame) string {
 		return ", " + flips
 	}
 	return ", " + flips + ", " + frame.Blend
+}
+
+// writeBGVideoKeys writes a video element's keys, each only when the element
+// has it: an absent key stays absent.
+func writeBGVideoKeys(w io.Writer, el BGElement) error {
+	v := el.Video
+	if v == nil || el.Type != BGElementVideo {
+		return nil
+	}
+	var lines []string
+	if v.Path != "" {
+		lines = append(lines, "path = "+v.Path)
+	}
+	if v.Volume != nil {
+		lines = append(lines, fmt.Sprintf("volume = %d", *v.Volume))
+	}
+	if v.ScaleMode != nil {
+		lines = append(lines, "scalemode = "+*v.ScaleMode)
+	}
+	if v.ScaleFilter != nil {
+		lines = append(lines, "scalefilter = "+*v.ScaleFilter)
+	}
+	if v.Loop != nil {
+		loop := 0
+		if *v.Loop {
+			loop = 1
+		}
+		lines = append(lines, fmt.Sprintf("loop = %d", loop))
+	}
+	for _, line := range lines {
+		if _, err := fmt.Fprintln(w, line); err != nil {
+			return fmt.Errorf("stage: writing video key: %w", err)
+		}
+	}
+	return nil
 }
 
 // writeBGElementBlendKeys writes el's "trans", "alpha" and "mask", each only

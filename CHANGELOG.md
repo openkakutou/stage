@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-24
+
+### Added
+- A video background element (`type = video`) keeps its keys: `path`, `volume`, `scalemode`, `scalefilter` and `loop` (`BGElement.Video`, `BGVideo`), read and written back as Ikemen GO reads them (src/stage.go:236-307 @ 54d4148a) and saved on their own lines. `PlaceBGElements` places a video as a sprite of the video's size when the caller gives it, as Ikemen GO draws its frames (stage.go:774-801). None of the 431 background elements of the 58 stages of the real collection is a video (212 normal, 147 anim, 72 parallax).
+- Go fuzz targets for each reader (`FuzzParse`, `FuzzParseBackground`, `FuzzParseDocument`, `FuzzSerializeDef`, and `FuzzDraw` for the module's JSON entry), a short run of each in CI, and the input that crashed one kept as a seed.
+
+### Fixed
+- A tile that would ask a caller for billions of copies (an endless tile of a 0.01 pixel step on a huge view) is capped at 4096 copies along an axis (`tileRange`).
+- A number past what a float holds (a delta of 1e307 times a camera) is a placement that is not drawn, not an infinity the module's JSON cannot carry: the whole frame came back as an error (found by `FuzzDraw`).
+
 ## [0.35.1] - 2026-12-24
 
 ### Fixed
@@ -314,7 +324,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.35.1...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.36.0...HEAD
+[0.36.0]: https://github.com/openkakutou/stage/compare/v0.35.1...v0.36.0
 [0.35.1]: https://github.com/openkakutou/stage/compare/v0.35.0...v0.35.1
 [0.35.0]: https://github.com/openkakutou/stage/compare/v0.34.1...v0.35.0
 [0.34.1]: https://github.com/openkakutou/stage/compare/v0.34.0...v0.34.1

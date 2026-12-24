@@ -183,6 +183,33 @@ type BGElement struct {
 	// absent. Ikemen GO reads it for a layer that draws a single sprite only:
 	// non-zero makes palette index 0 transparent (stage.go:331-337).
 	Mask *int `json:"mask"`
+	// Video is the keys of a video element ("type = video"), nil when the
+	// element is not one or writes none of them. Ikemen GO reads them for a
+	// video element only (src/stage.go:236-307 @ 54d4148a).
+	Video *BGVideo `json:"video"`
+}
+
+// BGVideo is the keys Ikemen GO reads for a background element of type video,
+// each as written (src/stage.go:236-307 @ 54d4148a). A nil pointer or an empty
+// path is a key that is absent. Ikemen GO plays a video only when there is a
+// path, looked up in the stage's folder, "data/" and "video/"; it draws the
+// video's frames in place of a sprite, with the element's other keys placing
+// them.
+type BGVideo struct {
+	// Path is the "path" key: the video file.
+	Path string `json:"path"`
+	// Volume is the "volume" key, 100 when absent (stage.go:248-251).
+	Volume *int `json:"volume"`
+	// ScaleMode is the "scalemode" key, lower case in Ikemen GO's table:
+	// none, stretch, fit, fitwidth, fitheight or zoomfill (stage.go:253-271);
+	// anything else makes Ikemen GO refuse the stage.
+	ScaleMode *string `json:"scaleMode"`
+	// ScaleFilter is the "scalefilter" key: fastbilinear, bilinear, bicubic,
+	// experimental, neighbor, area, bicublin, gauss, sinc, lanczos or spline
+	// (stage.go:273-298); anything else makes Ikemen GO refuse the stage.
+	ScaleFilter *string `json:"scaleFilter"`
+	// Loop is the "loop" key read as a boolean (stage.go:300-301).
+	Loop *bool `json:"loop"`
 }
 
 // BGSine is a sine movement: the element is moved by Radius times the sine of
