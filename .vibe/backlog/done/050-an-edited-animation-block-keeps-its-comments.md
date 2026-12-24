@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 ---
 # An edited animation block keeps its comments
 
@@ -8,5 +8,5 @@ Left by item 049 (decision 019): a `[Begin Action N]` block whose animation is e
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] One edited frame changes its own line only
-- [ ] docs/api.md says who updates the ctrlID lists when an element is removed
+- [x] One edited frame changes its own line only
+- [x] docs/api.md says who updates the ctrlID lists when an element is removed

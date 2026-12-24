@@ -298,8 +298,15 @@ What an edit still touches beyond its own line:
 
 - A moved element carries the comment lines right above its header, and a blank
   line is added after it when it was the last section of the file.
-- An edited `[Begin Action N]` block is written again whole: its comments and
-  the lines the model does not hold (`Clsn`) are lost.
+- An edited `[Begin Action N]` block is changed frame by frame: a frame kept
+  stays as written, a frame changed is written again on its own line (its
+  trailing comment kept), a frame added or removed is one line added or removed
+  (a removed frame takes the `Clsn` lines right above it), and `Loopstart` moves
+  with the loop point. Comments and the other lines stay. If the block made does
+  not read back as the animation asked for, it is written whole (comments lost).
+- Removing a background element does not touch the `ctrlID` lists of the
+  controllers that name its `id`: the caller updates them (stage-editor lists the
+  controllers that name it).
 - A value that goes back to the default of a key `Serialize` leaves out (a
   Shadow key, `lowestcap`, a nil pointer) removes the line, and so does the last
   key of a section `Serialize` no longer writes (the section goes with it).

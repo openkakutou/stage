@@ -244,7 +244,7 @@ func TestSerializeDef_AnimationEdited_ReplacesItsBlockOnly(t *testing.T) {
 	got := saveEdit(t, animationsOriginal, func(s *Stage) {
 		s.Animations[3] = BGAnimation{Frames: []BGAnimFrame{{Sprite: SpriteRef{Group: 0, Image: 0}, Time: 9}}}
 	})
-	wantText(t, got, strings.Replace(animationsOriginal, "[Begin Action 3]\n0,0, 0,0, 5 ; first\n0,1, 0,0, 5\n\n", "[Begin Action 3]\n0,0, 0,0, 9\n\n", 1))
+	wantText(t, got, strings.Replace(animationsOriginal, "[Begin Action 3]\n0,0, 0,0, 5 ; first\n0,1, 0,0, 5\n\n", "[Begin Action 3]\n0,0, 0,0, 9 ; first\n\n", 1))
 }
 
 func TestSerializeDef_AnimationRemoved_RemovesItsBlockOnly(t *testing.T) {

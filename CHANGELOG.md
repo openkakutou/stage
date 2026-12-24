@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-24
+
+### Changed
+- Saving a stage whose `[Begin Action N]` animation was edited changes the frame lines edited only: comments, `Clsn` lines and the other lines of the block are kept; a frame added or removed is one line; `Loopstart` moves with the loop point. docs/api.md says that the caller updates `ctrlID` lists when an element is removed.
+
 ## [0.34.1] - 2026-12-24
 
 ### Fixed
@@ -304,7 +309,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.34.1...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/openkakutou/stage/compare/v0.34.1...v0.35.0
 [0.34.1]: https://github.com/openkakutou/stage/compare/v0.34.0...v0.34.1
 [0.34.0]: https://github.com/openkakutou/stage/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/openkakutou/stage/compare/v0.32.0...v0.33.0

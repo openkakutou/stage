@@ -848,6 +848,8 @@ func (p *patcher) patchAnimations(base, edited map[int]BGAnimation) {
 			for _, i := range at {
 				p.drop[i] = true
 			}
+		case len(at) > 0 && inBase:
+			p.block[at[len(at)-1]] = p.editedBlock(at[len(at)-1], n, b, e)
 		case len(at) > 0:
 			p.block[at[len(at)-1]] = p.animationText(n, e)
 		default:
@@ -855,6 +857,16 @@ func (p *patcher) patchAnimations(base, edited map[int]BGAnimation) {
 			p.insert[last] = append(p.insert[last], p.animationText(n, e))
 		}
 	}
+}
+
+// editedBlock is the text of block i with the frames edited changed on their
+// own lines; the block written whole when that does not read back as edited.
+func (p *patcher) editedBlock(i, n int, base, edited BGAnimation) string {
+	sec := p.sections[i]
+	if text, ok := editBlock(p.lines[sec.begin:sec.end], n, base, edited, p.eol); ok {
+		return text
+	}
+	return p.animationText(n, edited)
 }
 
 func (p *patcher) animationText(n int, anim BGAnimation) string {
