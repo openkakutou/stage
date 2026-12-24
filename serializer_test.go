@@ -18,12 +18,13 @@ func TestSerialize_FullStage_RoundTripsThroughParseWithEquivalentStructure(t *te
 			LocalCoordHeight: 240,
 			ZOffset:          220,
 			ResolvedZOffset:  220,
+			RoundPos:         true,
 			ZoomOut:          0.75,
 			ZoomIn:           1.5,
 		},
 		Elements: []BGElement{
 			{
-				Name:     "sky",
+				RoundPos: true, Name: "sky",
 				Type:     BGElementNormal,
 				NoAction: true,
 				Sprite:   SpriteRef{Group: 0, Image: 0},
@@ -31,7 +32,7 @@ func TestSerialize_FullStage_RoundTripsThroughParseWithEquivalentStructure(t *te
 				StartX:   0, StartY: 0,
 			},
 			{
-				Name:     "cloud",
+				RoundPos: true, Name: "cloud",
 				Type:     BGElementParallax,
 				NoAction: true,
 				Sprite:   SpriteRef{Group: 1, Image: 0},
@@ -42,7 +43,7 @@ func TestSerialize_FullStage_RoundTripsThroughParseWithEquivalentStructure(t *te
 				TileSpacingX: 50, TileSpacingY: 0,
 			},
 			{
-				Name:         "torch",
+				RoundPos: true, Name: "torch",
 				Type:         BGElementAnim,
 				NoSprite:     true,
 				ActionNumber: 10,
@@ -246,6 +247,7 @@ func TestSerialize_ModelStage_WritesThreeDSectionsAndRoundTrips(t *testing.T) {
 			SpriteFile: "stage0.sff",
 			ModelFile:  "stage3d.glb",
 			Near:       1, Far: 10000, FOV: 40, YShift: 0.5,
+			RoundPos: true,
 		},
 		Model: Model{
 			OffsetX: 0, OffsetY: -0.25, OffsetZ: -1,
@@ -519,7 +521,7 @@ func TestSerialize_UntypedElement_WritesNoTypeLineAndRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatalf("re-parse failed: %v", err)
 	}
-	want := BGElement{Name: "ghost", NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
+	want := BGElement{RoundPos: true, Name: "ghost", NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
 	if len(s.Elements) != 1 || s.Elements[0] != want {
 		t.Errorf("expected the parsed element at defaults with ID 0 despite id = 3, got %+v", s.Elements)
 	}

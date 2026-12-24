@@ -305,7 +305,7 @@ func TestParse_UntypedElement_StaysAtDefaults(t *testing.T) {
 		"empty":          "[BG x]\ntype =\n" + body,
 		"type last":      "[BG x]\n" + body + "type = \n",
 	}
-	want := BGElement{Name: "x", NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
+	want := BGElement{RoundPos: true, Name: "x", NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
 	for name, src := range sources {
 		s, err := Parse(strings.NewReader(src))
 		if err != nil {
@@ -492,7 +492,7 @@ func TestParse_EmptyInput_ReturnsIkemenGODefaultsAndNoError(t *testing.T) {
 	if s.Elements != nil {
 		t.Errorf("expected nil Elements, got %v", s.Elements)
 	}
-	wantBGdef := BGdef{LocalCoordWidth: 320, LocalCoordHeight: 240, ZoomOut: 1, ZoomIn: 1, Tension: 50}
+	wantBGdef := BGdef{RoundPos: true, LocalCoordWidth: 320, LocalCoordHeight: 240, ZoomOut: 1, ZoomIn: 1, Tension: 50}
 	wantStarts := PlayerStarts{PartnerSpacing: 25}
 	wantStarts.Players[0].X, wantStarts.Players[1].X = -70, 70
 	if s.BGdef != wantBGdef || s.CameraBounds != (CameraBounds{}) || s.StageBoundaries != (StageBoundaries{Left: -1000, Right: 1000}) || s.PlayerStarts != wantStarts {

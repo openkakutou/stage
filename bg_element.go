@@ -51,6 +51,12 @@ type SpriteRef struct {
 // of a .def file): what to draw, where, on which layer, and how it scrolls
 // and tiles.
 type BGElement struct {
+	// RoundPos is whether this element floors the camera position it scrolls
+	// against: its own "roundpos" key, else the stage's BGdef.RoundPos
+	// (stage.go:508-510, 637-649).
+	RoundPos bool `json:"roundPos"`
+	// roundPosKey is the element's own roundpos key, nil when absent.
+	roundPosKey *bool
 	// Name is this element's section name, e.g. the "floor" in a
 	// "[BG floor]" header (.def "[BG <name>]" section header).
 	Name string `json:"name"`

@@ -233,7 +233,7 @@ func TestSerializeDef_ElementRenamed_ChangesItsHeaderOnly(t *testing.T) {
 func TestSerializeDef_ElementAddedToAFileWithoutElements_GoesAfterItsLastSection(t *testing.T) {
 	original := "[BGDef]\nspr = s.sff\n\n[Begin Action 1]\n0,0, 0,0, 1\n"
 	got := saveEdit(t, original, func(s *Stage) {
-		s.Elements = []BGElement{{Name: "n", Type: BGElementDummy, NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}}
+		s.Elements = []BGElement{{RoundPos: true, Name: "n", Type: BGElementDummy, NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}}
 	})
 	wantText(t, got, "[BGDef]\nspr = s.sff\n\n[BG n]\ntype = dummy\nlayerno = 0\nstart = 0,0\ndelta = 1,1\ntile = 0,0\ntilespacing = 0,0\nscalestart = 1,1\nscaledelta = 0,0\nxscale = 1,1\n\n[Begin Action 1]\n0,0, 0,0, 1\n")
 }

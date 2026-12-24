@@ -257,6 +257,13 @@ type bgQuad struct {
 	x, y float64
 }
 
+// floored is the frame with the camera position floored.
+func (f *bgFrame) floored() *bgFrame {
+	g := *f
+	g.posX, g.posY = math.Floor(f.posX), math.Floor(f.posY)
+	return &g
+}
+
 func (f *bgFrame) place(el *BGElement, state BGLayerState, sprite BGSprite, out *BGPlacement) {
 	*out = BGPlacement{}
 	if !drawsSprite(el.Type) || !state.Visible || !state.Enabled || sprite.Width <= 0 || sprite.Height <= 0 {
@@ -282,7 +289,11 @@ func (f *bgFrame) place(el *BGElement, state BGLayerState, sprite BGSprite, out 
 	if !f.tile(el, sprite, out) {
 		return
 	}
-	out.Drawn = f.clip(el, zoomDelta, scaleX, scaleY, out)
+	clipFrame := f
+	if el.RoundPos {
+		clipFrame = f.floored()
+	}
+	out.Drawn = clipFrame.clip(el, zoomDelta, scaleX, scaleY, out)
 }
 
 // drawsSprite is whether Ikemen GO has a sprite to draw for a type of element.
@@ -315,8 +326,17 @@ func (f *bgFrame) quad(el *BGElement, state BGLayerState, sprite BGSprite, zoomX
 	}
 	// Scroll against the camera, stage.go:633-651, from the start moved by
 	// the controllers.
-	x := (float64(el.StartX) + xOffset - f.posX/f.stageScaleX*el.DeltaX + state.OffsetX) * f.artScale
-	y := (float64(el.StartY) - f.posY/f.zoom/f.stageScaleY*el.DeltaY + state.OffsetY) * f.artScale
+	scrollX := f.posX / f.stageScaleX
+	scrollY := f.posY / f.zoom / f.stageScaleY
+	if el.RoundPos {
+		// The camera is floored for a stage of an old MUGEN version
+		// (stage.go:637-649); the rest of the element's maths read the floored
+		// position too (the pos[i] = floor assignment).
+		scrollX, scrollY = math.Floor(scrollX), math.Floor(scrollY)
+		f = f.floored()
+	}
+	x := (float64(el.StartX) + xOffset - scrollX*el.DeltaX + state.OffsetX) * f.artScale
+	y := (float64(el.StartY) - scrollY*el.DeltaY + state.OffsetY) * f.artScale
 
 	// A positive boundhigh moves the reference of yscaledelta (stage.go:653-667).
 	positiveBoundHigh := 0.0

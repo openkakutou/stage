@@ -186,6 +186,12 @@ type BGdef struct {
 	// Hires is [StageInfo] "hires" (stage.go:1291): the art is drawn at half
 	// its size, and a written XScale and YScale count twice. See DrawScale.
 	Hires bool `json:"hires"`
+	// RoundPos is whether the stage's layers floor the camera position, as Ikemen
+	// GO does for a stage of an old MUGEN version (stage.go:1233-1237): no
+	// ikemenversion (or 0.x) and a mugenversion other than 1.0 and 1.1, unless
+	// [BGdef] roundpos says otherwise (stage.go:1509). An element's own
+	// roundpos key has the last word (BGElement.RoundPos).
+	RoundPos bool `json:"roundPos"`
 }
 
 // DrawScale is the horizontal and vertical factor Ikemen GO draws the stage's

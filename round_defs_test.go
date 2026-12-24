@@ -62,7 +62,7 @@ func TestSerialize_RoundDefs_WritesPinnedLinesAndReparses(t *testing.T) {
 	if err := Serialize(&buf, s); err != nil {
 		t.Fatal(err)
 	}
-	want := "[Info]\nname = \"x\"\nround1def = a.def\nround3def = b/c.def\nroundloop = 1\n\n"
+	want := "[Info]\nname = \"x\"\nround1def = a.def\nround3def = b/c.def\nroundloop = 1\nmugenversion = 1.1\n\n"
 	if !strings.HasPrefix(buf.String(), want) {
 		t.Fatalf("output starts:\n%s\nwant prefix:\n%s", buf.String(), want)
 	}

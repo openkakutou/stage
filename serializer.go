@@ -77,7 +77,7 @@ func Serialize(w io.Writer, s Stage) error {
 		return err
 	}
 	for _, el := range s.Elements {
-		if err := writeBGElementSection(w, el); err != nil {
+		if err := writeBGElementSection(w, el, s.BGdef.RoundPos); err != nil {
 			return err
 		}
 	}
@@ -168,6 +168,12 @@ func writeInfoSection(w io.Writer, s Stage) error {
 	if s.RoundLoop {
 		if _, err := fmt.Fprintln(w, "roundloop = 1"); err != nil {
 			return fmt.Errorf("stage: writing roundloop: %w", err)
+		}
+	}
+	if !s.BGdef.RoundPos {
+		// A file with no version floors the camera in Ikemen GO.
+		if _, err := fmt.Fprintln(w, "mugenversion = 1.1"); err != nil {
+			return fmt.Errorf("stage: writing mugenversion: %w", err)
 		}
 	}
 	if _, err := fmt.Fprintln(w); err != nil {
@@ -590,7 +596,7 @@ func writePlayerInfoSection(w io.Writer, s Stage) error {
 	return nil
 }
 
-func writeBGElementSection(w io.Writer, el BGElement) error {
+func writeBGElementSection(w io.Writer, el BGElement, stageRoundPos bool) error {
 	if _, err := fmt.Fprintf(w, "[BG %s]\n", el.Name); err != nil {
 		return fmt.Errorf("stage: writing [BG %s] header: %w", el.Name, err)
 	}
@@ -604,6 +610,15 @@ func writeBGElementSection(w io.Writer, el BGElement) error {
 	}
 	if _, err := fmt.Fprintf(w, "type = %s\n", el.Type); err != nil {
 		return fmt.Errorf("stage: writing type: %w", err)
+	}
+	if el.RoundPos != stageRoundPos {
+		value := 0
+		if el.RoundPos {
+			value = 1
+		}
+		if _, err := fmt.Fprintf(w, "roundpos = %d\n", value); err != nil {
+			return fmt.Errorf("stage: writing [BG %s] roundpos: %w", el.Name, err)
+		}
 	}
 	if el.ID != 0 {
 		if _, err := fmt.Fprintf(w, "id = %d\n", el.ID); err != nil {

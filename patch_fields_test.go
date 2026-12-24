@@ -505,7 +505,7 @@ func TestSerializeDef_FieldTable_CoversEveryFieldOfStage(t *testing.T) {
 	}
 	// The collections have their own tests (elements, animations, controllers);
 	// ResolvedZOffset is worked out by Parse from other fields.
-	elsewhere := map[string]bool{"Elements": true, "Animations": true, "BGCtrlDefs": true, "BGdef.ResolvedZOffset": true}
+	elsewhere := map[string]bool{"Elements": true, "Animations": true, "BGCtrlDefs": true, "BGdef.ResolvedZOffset": true, "BGdef.RoundPos": true}
 	for _, path := range leafPaths(reflect.TypeOf(Stage{}), "") {
 		if !covered[path] && !elsewhere[path] {
 			t.Errorf("no edit of %s in the field table", path)
@@ -606,7 +606,8 @@ func TestSerializeDef_ElementTable_CoversEveryFieldOfBGElement(t *testing.T) {
 		covered[edit.path] = true
 	}
 	for _, path := range leafPaths(reflect.TypeOf(BGElement{}), "") {
-		if !covered[path] {
+		// RoundPos is worked out by Parse from the versions and keys (roundpos_test.go).
+		if !covered[path] && path != "RoundPos" && path != "roundPosKey" {
 			t.Errorf("no edit of Elements[].%s in the element table", path)
 		}
 	}

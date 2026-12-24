@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-24
+
+### Fixed
+
+- The layers floor the camera position as Ikemen GO does for a stage with no `ikemenversion` (or 0.x) and a `mugenversion` other than 1.0 and 1.1, or none (`BGdef.RoundPos`, `BGElement.RoundPos`; keys `roundpos` in [BGdef] and [BG x]): they stood 1 to 3 px off whenever the camera lay between two pixels. 19 of the 58 stages of the collection floor. A stage saved from memory writes `mugenversion = 1.1` when it does not floor, and a `roundpos` on the layers that differ from their stage.
+
 ## [0.36.0] - 2026-12-24
 
 ### Added
@@ -324,7 +330,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.36.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/openkakutou/stage/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/openkakutou/stage/compare/v0.35.1...v0.36.0
 [0.35.1]: https://github.com/openkakutou/stage/compare/v0.35.0...v0.35.1
 [0.35.0]: https://github.com/openkakutou/stage/compare/v0.34.1...v0.35.0

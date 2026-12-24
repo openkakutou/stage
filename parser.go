@@ -109,6 +109,8 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 	stage.Shadow = defaultShadow()
 	stage.Reflection = defaultReflection()
 	var startKeys playerStartKeys
+	var mugenVersion, ikemenVersion string
+	var bgdefRoundPos *bool
 	var elements []BGElement
 	var current *BGElement
 	// currentKeys buffers the first occurrence of each of the current
@@ -298,6 +300,10 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 				stage.Author = value
 			case "roundloop":
 				readBool(value, &stage.RoundLoop)
+			case "mugenversion":
+				mugenVersion = value
+			case "ikemenversion":
+				ikemenVersion = value
 			default:
 				round, isRoundDef := roundDefNumber(strings.ToLower(key))
 				if isRoundDef {
@@ -314,6 +320,10 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 				stage.BGdef.SpriteFile = value
 			case strings.EqualFold(key, "model"):
 				stage.BGdef.ModelFile = value
+			case strings.EqualFold(key, "roundpos"):
+				var on bool
+				readBool(value, &on)
+				bgdefRoundPos = &on
 			}
 		case "stageinfo":
 			switch {
@@ -379,6 +389,17 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 		stage.BGdef.XScaleWritten, stage.BGdef.YScaleWritten = false, false
 	}
 	stage.BGdef.ResolvedZOffset = resolveZOffset(stage)
+	stage.BGdef.RoundPos = oldMugenStage(mugenVersion, ikemenVersion)
+	if bgdefRoundPos != nil {
+		stage.BGdef.RoundPos = *bgdefRoundPos
+	}
+	for i := range stage.Elements {
+		el := &stage.Elements[i]
+		el.RoundPos = stage.BGdef.RoundPos
+		if el.roundPosKey != nil {
+			el.RoundPos = *el.roundPosKey
+		}
+	}
 
 	return stage, nil
 }
@@ -818,6 +839,10 @@ func parseBGElementKey(el *BGElement, key, value string) {
 		x, y := float64(el.StartX), float64(el.StartY)
 		readFloatsForStage(value, &x, &y)
 		el.StartX, el.StartY = int(x), int(y)
+	case strings.EqualFold(key, "roundpos"):
+		var on bool
+		readBool(value, &on)
+		el.roundPosKey = &on
 	case strings.EqualFold(key, "delta"):
 		readFloatsForStage(value, &el.DeltaX, &el.DeltaY)
 	case strings.EqualFold(key, "tile"):
@@ -1121,4 +1146,52 @@ func bgElementTypeFromValue(value string) BGElementType {
 		return BGElementDummy
 	}
 	return BGElementUntyped
+}
+
+// oldMugenStage is whether a stage's [Info] versions make Ikemen GO floor the
+// camera for its layers by default (stage.go:1233-1237): no ikemenversion, or
+// 0.x, and a mugenversion that is neither 1.0 nor 1.1.
+func oldMugenStage(mugenVersion, ikemenVersion string) bool {
+	if ikemenMajorOrMinor(ikemenVersion) {
+		return false
+	}
+	major, minor, readable := mugenMajorMinor(mugenVersion)
+	return !(readable && major == 1 && (minor == 0 || minor == 1))
+}
+
+// ikemenMajorOrMinor is whether an ikemenversion value has a major or a minor
+// above 0: the parts are read in order up to the first one that is not a
+// number, and a third part does not count (common.go ParseIkemenVersion).
+func ikemenMajorOrMinor(value string) bool {
+	for i, part := range strings.Split(value, ".") {
+		if i >= 2 {
+			return false
+		}
+		n, err := strconv.ParseUint(strings.TrimSpace(part), 10, 16)
+		if err != nil {
+			return false
+		}
+		if n > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// mugenMajorMinor reads the first two parts of a mugenversion value; readable
+// is false when one of them is not a number (common.go ParseMugenVersion reads
+// that as WinMugen, and so does any version but 1.0 and 1.1).
+func mugenMajorMinor(value string) (major, minor uint64, readable bool) {
+	var parts [2]uint64
+	for i, part := range strings.Split(value, ".") {
+		if i >= len(parts) {
+			break
+		}
+		n, err := strconv.ParseUint(strings.TrimSpace(part), 10, 16)
+		if err != nil {
+			return 0, 0, false
+		}
+		parts[i] = n
+	}
+	return parts[0], parts[1], true
 }
