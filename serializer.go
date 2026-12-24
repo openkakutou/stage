@@ -319,13 +319,20 @@ func writeStageInfoSection(w io.Writer, bgdef BGdef) error {
 	}
 	// A hires stage's absent scale is 1 and a written one counts twice, so an
 	// absent key stays absent.
+	xScale, yScale := bgdef.XScale, bgdef.YScale
+	if xScale == 0 && !bgdef.XScaleZero {
+		xScale = 1 // built in code without one: read as 1, so written as 1
+	}
+	if yScale == 0 && !bgdef.YScaleZero {
+		yScale = 1
+	}
 	if !bgdef.Hires || bgdef.XScaleWritten {
-		if _, err := fmt.Fprintf(w, "xscale = %s\n", formatStageFloat(bgdef.XScale)); err != nil {
+		if _, err := fmt.Fprintf(w, "xscale = %s\n", formatStageFloat(xScale)); err != nil {
 			return fmt.Errorf("stage: writing xscale: %w", err)
 		}
 	}
 	if !bgdef.Hires || bgdef.YScaleWritten {
-		if _, err := fmt.Fprintf(w, "yscale = %s\n", formatStageFloat(bgdef.YScale)); err != nil {
+		if _, err := fmt.Fprintf(w, "yscale = %s\n", formatStageFloat(yScale)); err != nil {
 			return fmt.Errorf("stage: writing yscale: %w", err)
 		}
 	}

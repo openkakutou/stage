@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-24
+
+### Fixed
+
+- A stage scale written as 0 (`xscale = 0`, `yscale = 0`) is 0, as Ikemen GO reads it (it drew a black stage with no fighter in the real program), where an absent key is 1: `BGdef.XScaleZero` and `YScaleZero` say it was written as 0, the layers of such a stage are not drawn, and `DrawScale` returns 0. A stage with no `[StageInfo]` section reads its scale as 1 (it read 0), and a stage built in code is saved with `xscale = 1` and `yscale = 1`, not 0.
+
 ## [0.37.0] - 2026-12-24
 
 ### Fixed
@@ -330,7 +336,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.37.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.38.0...HEAD
+[0.38.0]: https://github.com/openkakutou/stage/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/openkakutou/stage/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/openkakutou/stage/compare/v0.35.1...v0.36.0
 [0.35.1]: https://github.com/openkakutou/stage/compare/v0.35.0...v0.35.1

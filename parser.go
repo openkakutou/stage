@@ -108,6 +108,9 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 	stage.PlayerStarts.Players[0].X, stage.PlayerStarts.Players[1].X = -70, 70
 	stage.Shadow = defaultShadow()
 	stage.Reflection = defaultReflection()
+	// Ikemen GO reads an absent xscale/yscale as 1 (stage.go:1299-1307), with a
+	// [StageInfo] section or without one; a key written below overrides it.
+	stage.BGdef.XScale, stage.BGdef.YScale = 1, 1
 	var startKeys playerStartKeys
 	var mugenVersion, ikemenVersion string
 	var bgdefRoundPos *bool
@@ -233,16 +236,6 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 				continue
 			}
 			seenSections[currentSection] = true
-			if currentSection == "stageinfo" {
-				// MUGEN/Ikemen GO default an omitted xscale/yscale to 1
-				// (no scaling). Applied as soon as the section starts so
-				// an explicit key below overrides it; a file with no
-				// "[StageInfo]" section at all leaves BGdef.XScale/YScale
-				// at their Go zero value instead (see
-				// TestParse_NoStageInfoSection_LeavesXScaleYScaleAtZeroValue).
-				stage.BGdef.XScale = 1
-				stage.BGdef.YScale = 1
-			}
 			continue
 		}
 
@@ -338,9 +331,11 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 			case strings.EqualFold(key, "xscale"):
 				readFloats(value, &stage.BGdef.XScale)
 				stage.BGdef.XScaleWritten = true
+				stage.BGdef.XScaleZero = stage.BGdef.XScale == 0
 			case strings.EqualFold(key, "yscale"):
 				readFloats(value, &stage.BGdef.YScale)
 				stage.BGdef.YScaleWritten = true
+				stage.BGdef.YScaleZero = stage.BGdef.YScale == 0
 			}
 		case "camera":
 			parseCameraKey(&stage, key, value)

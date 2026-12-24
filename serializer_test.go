@@ -19,6 +19,8 @@ func TestSerialize_FullStage_RoundTripsThroughParseWithEquivalentStructure(t *te
 			ZOffset:          220,
 			ResolvedZOffset:  220,
 			RoundPos:         true,
+			XScale:           1,
+			YScale:           1,
 			ZoomOut:          0.75,
 			ZoomIn:           1.5,
 		},
@@ -156,6 +158,7 @@ func TestSerialize_ZeroValueStage_ProducesValidReparseableOutput(t *testing.T) {
 	}
 
 	var zero Stage
+	zero.BGdef.XScale, zero.BGdef.YScale = 1, 1 // a scale not written is 1
 	if got.BGdef != zero.BGdef {
 		t.Errorf("BGdef: expected zero value, got %+v", got.BGdef)
 	}
@@ -245,6 +248,8 @@ func TestSerialize_ModelStage_WritesThreeDSectionsAndRoundTrips(t *testing.T) {
 	s := Stage{
 		BGdef: BGdef{
 			SpriteFile: "stage0.sff",
+			XScale:     1,
+			YScale:     1,
 			ModelFile:  "stage3d.glb",
 			Near:       1, Far: 10000, FOV: 40, YShift: 0.5,
 			RoundPos: true,

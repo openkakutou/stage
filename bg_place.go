@@ -102,9 +102,11 @@ type BGPlacement struct {
 
 // bgFrame is what is the same for every element of a stage for one camera.
 type bgFrame struct {
-	view                 BGView
-	localScale           float64
-	stageScaleX          float64
+	view        BGView
+	localScale  float64
+	stageScaleX float64
+	// stageScaleZero is whether the stage's scale is written as 0: nothing is drawn.
+	stageScaleZero       bool
 	stageScaleY          float64
 	zoom                 float64
 	posX, posY           float64
@@ -141,12 +143,14 @@ func newBGFrame(s *Stage, cam BGCamera, view BGView) bgFrame {
 	if f.zoom <= 0 {
 		f.zoom = 1
 	}
-	// shortcut: a written scale of 0 or less is read as 1, where Ikemen GO
-	// divides by it; no stage writes one.
-	if f.stageScaleX <= 0 {
+	// A stage scale written as 0 draws nothing, as in Ikemen GO (DrawScale).
+	// shortcut: a negative one is read as 1, where Ikemen GO flips the art; no
+	// stage writes one.
+	f.stageScaleZero = f.stageScaleX == 0 || f.stageScaleY == 0
+	if f.stageScaleX < 0 {
 		f.stageScaleX = 1
 	}
-	if f.stageScaleY <= 0 {
+	if f.stageScaleY < 0 {
 		f.stageScaleY = 1
 	}
 	f.localScale = view.Width / localWidth
@@ -266,7 +270,7 @@ func (f *bgFrame) floored() *bgFrame {
 
 func (f *bgFrame) place(el *BGElement, state BGLayerState, sprite BGSprite, out *BGPlacement) {
 	*out = BGPlacement{}
-	if !drawsSprite(el.Type) || !state.Visible || !state.Enabled || sprite.Width <= 0 || sprite.Height <= 0 {
+	if f.stageScaleZero || !drawsSprite(el.Type) || !state.Visible || !state.Enabled || sprite.Width <= 0 || sprite.Height <= 0 {
 		return
 	}
 	zoomDelta := [2]float64{1, 1}

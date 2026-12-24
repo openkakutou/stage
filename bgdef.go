@@ -183,6 +183,12 @@ type BGdef struct {
 	// scale.
 	XScaleWritten bool `json:"xScaleWritten"`
 	YScaleWritten bool `json:"yScaleWritten"`
+	// XScaleZero and YScaleZero are whether the key was written as 0: Ikemen GO
+	// reads a written 0 as 0 and draws nothing (src/stage.go:1296-1307 @ 54d4148a;
+	// run on a stage made with `xscale = 0`: black, no fighter), where an absent
+	// key is 1. XScale 0 with the flag false is a BGdef built in code, read as 1.
+	XScaleZero bool `json:"xScaleZero"`
+	YScaleZero bool `json:"yScaleZero"`
 	// Hires is [StageInfo] "hires" (stage.go:1291): the art is drawn at half
 	// its size, and a written XScale and YScale count twice. See DrawScale.
 	Hires bool `json:"hires"`
@@ -197,13 +203,13 @@ type BGdef struct {
 // DrawScale is the horizontal and vertical factor Ikemen GO draws the stage's
 // art at: XScale and YScale, each doubled for a hires stage when written
 // (src/stage.go:1296-1307 @ 54d4148a). A BGdef built in code without them
-// reads as 1.
+// reads as 1; one written as 0 is 0.
 func (b BGdef) DrawScale() (x, y float64) {
 	x, y = b.XScale, b.YScale
-	if x == 0 {
+	if x == 0 && !b.XScaleZero {
 		x = 1
 	}
-	if y == 0 {
+	if y == 0 && !b.YScaleZero {
 		y = 1
 	}
 	if b.Hires && b.XScaleWritten {

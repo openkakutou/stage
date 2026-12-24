@@ -4,4 +4,4 @@
 package stage
 
 // Version is the library version.
-const Version = "0.37.0"
+const Version = "0.38.0"

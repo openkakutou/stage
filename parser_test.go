@@ -221,21 +221,15 @@ zoffset = 200
 	}
 }
 
-// TestParse_NoStageInfoSection_LeavesXScaleYScaleAtZeroValue confirms the
-// xscale/yscale default is scoped to a present-but-key-omitting
-// "[StageInfo]" section, not applied speculatively whenever the section is
-// missing entirely — consistent with TestParse_EmptyInput_ReturnsZeroValueStageAndNoError's
-// existing zero-value guarantee for the rest of BGdef.
-func TestParse_NoStageInfoSection_LeavesXScaleYScaleAtZeroValue(t *testing.T) {
-	src := `[Info]
-name = "No StageInfo Here"
-`
-	s, err := Parse(strings.NewReader(src))
+// A file with no "[StageInfo]" section reads xscale and yscale as 1, as Ikemen GO
+// reads an absent key (src/stage.go:1299-1307 @ 54d4148a).
+func TestParse_NoStageInfoSection_ReadsXScaleYScaleAsOne(t *testing.T) {
+	s, err := Parse(strings.NewReader("[Info]\nname = \"No StageInfo Here\"\n"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if s.BGdef.XScale != 0 || s.BGdef.YScale != 0 {
-		t.Errorf("expected XScale/YScale to stay at the zero value 0/0 with no [StageInfo] section, got %v/%v", s.BGdef.XScale, s.BGdef.YScale)
+	if s.BGdef.XScale != 1 || s.BGdef.YScale != 1 {
+		t.Errorf("expected XScale/YScale 1/1 with no [StageInfo] section, got %v/%v", s.BGdef.XScale, s.BGdef.YScale)
 	}
 }
 
@@ -492,7 +486,7 @@ func TestParse_EmptyInput_ReturnsIkemenGODefaultsAndNoError(t *testing.T) {
 	if s.Elements != nil {
 		t.Errorf("expected nil Elements, got %v", s.Elements)
 	}
-	wantBGdef := BGdef{RoundPos: true, LocalCoordWidth: 320, LocalCoordHeight: 240, ZoomOut: 1, ZoomIn: 1, Tension: 50}
+	wantBGdef := BGdef{RoundPos: true, XScale: 1, YScale: 1, LocalCoordWidth: 320, LocalCoordHeight: 240, ZoomOut: 1, ZoomIn: 1, Tension: 50}
 	wantStarts := PlayerStarts{PartnerSpacing: 25}
 	wantStarts.Players[0].X, wantStarts.Players[1].X = -70, 70
 	if s.BGdef != wantBGdef || s.CameraBounds != (CameraBounds{}) || s.StageBoundaries != (StageBoundaries{Left: -1000, Right: 1000}) || s.PlayerStarts != wantStarts {

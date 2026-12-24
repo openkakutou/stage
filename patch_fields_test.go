@@ -300,6 +300,14 @@ func stageFieldRows() []fieldRow {
 		}, "hires = 1\n", ""),
 		row("BGdef.XScale", func(s *Stage) { s.BGdef.XScale = 3 }, "xscale = 2\n", "xscale = 3\n", "StageInfo"),
 		row("BGdef.YScale", func(s *Stage) { s.BGdef.YScale = 3.5 }, "yscale = 2.5\n", "yscale = 3.5\n", "StageInfo"),
+		row("BGdef.XScaleZero", func(s *Stage) {
+			s.BGdef.XScaleZero = true
+			s.BGdef.XScale = 0
+		}, "xscale = 2\n", "xscale = 0\n", "StageInfo"),
+		row("BGdef.YScaleZero", func(s *Stage) {
+			s.BGdef.YScaleZero = true
+			s.BGdef.YScale = 0
+		}, "yscale = 2.5\n", "yscale = 0\n", "StageInfo"),
 		row("BGdef.XScaleWritten", func(s *Stage) {
 			s.BGdef.XScaleWritten = false
 			s.BGdef.XScale = 1 // what Parse gives a stage whose xscale line is not there
