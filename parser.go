@@ -111,6 +111,9 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 	// Ikemen GO reads an absent xscale/yscale as 1 (stage.go:1299-1307), with a
 	// [StageInfo] section or without one; a key written below overrides it.
 	stage.BGdef.XScale, stage.BGdef.YScale = 1, 1
+	// Ikemen GO's z-axis scaling when [Scaling] or a key of it is absent
+	// (camera.go:90 @ 54d4148a): depthtoscreen 1, topscale 1, botscale 1.
+	stage.Scaling = DefaultScaling()
 	var startKeys playerStartKeys
 	var mugenVersion, ikemenVersion string
 	var bgdefRoundPos *bool

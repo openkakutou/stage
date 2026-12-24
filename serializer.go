@@ -62,7 +62,8 @@ func Serialize(w io.Writer, s Stage) error {
 	if err := writeCameraSection(w, s); err != nil {
 		return err
 	}
-	if is3D {
+	if is3D && s.Scaling != DefaultScaling() {
+		// Absent, [Scaling] is Ikemen GO's defaults: a key nobody chose is not written.
 		if err := writeScalingSection(w, s.Scaling); err != nil {
 			return err
 		}

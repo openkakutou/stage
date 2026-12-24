@@ -3,8 +3,8 @@ package stage
 // Scaling holds Ikemen GO's 3D perspective-scaling settings (.def
 // "[Scaling]" section): how a character's on-screen size changes with depth
 // (Z) position, and how Z position translates to on-screen Y offset. Only
-// meaningful alongside a model-based stage (BGdef.ModelFile) — a 2D stage
-// leaves this at its zero value.
+// meaningful alongside a model-based stage (BGdef.ModelFile). A file that has
+// no [Scaling] reads as DefaultScaling.
 type Scaling struct {
 	// DepthToScreen determines how a player's Z position affects their Y
 	// offset on screen: 1 (the default) means 1 pixel in Z space equates to
@@ -22,4 +22,10 @@ type Scaling struct {
 	// "[Scaling]" "topscale"/"botscale").
 	TopScale    float64 `json:"topScale"`
 	BottomScale float64 `json:"bottomScale"`
+}
+
+// DefaultScaling is what Ikemen GO reads when [Scaling] is absent
+// (camera.go:90 @ 54d4148a).
+func DefaultScaling() Scaling {
+	return Scaling{DepthToScreen: 1, TopScale: 1, BottomScale: 1}
 }

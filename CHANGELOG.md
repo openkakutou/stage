@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-24
+
+### Fixed
+
+- A file with no `[Scaling]` reads `depthtoscreen`, `topscale` and `botscale` as 1, as Ikemen GO does (`camera.go:90`): it read 0, and an editor that carried the zeros wrote a stage that was black in the game. `DefaultScaling()` gives them, and a save writes `[Scaling]` only when it holds something else.
+
 ## [0.38.0] - 2026-12-24
 
 ### Fixed
@@ -336,7 +342,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/openkakutou/stage/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/openkakutou/stage/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/openkakutou/stage/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/openkakutou/stage/compare/v0.35.1...v0.36.0

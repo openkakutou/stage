@@ -595,8 +595,8 @@ boundright = 100
 	if s.BGdef.ModelFile != "" {
 		t.Errorf("expected empty ModelFile for a 2D-only stage, got %q", s.BGdef.ModelFile)
 	}
-	if s.Model != (Model{}) || s.Scaling != (Scaling{}) || s.PlayerStartZ != (PlayerStartZ{}) {
-		t.Errorf("expected zero-value Model/Scaling/PlayerStartZ for a 2D-only stage, got %+v / %+v / %+v", s.Model, s.Scaling, s.PlayerStartZ)
+	if s.Model != (Model{}) || s.Scaling != DefaultScaling() || s.PlayerStartZ != (PlayerStartZ{}) {
+		t.Errorf("expected zero-value Model/PlayerStartZ and the default Scaling for a 2D-only stage, got %+v / %+v / %+v", s.Model, s.Scaling, s.PlayerStartZ)
 	}
 	if s.StageBoundaries.TopBound != 0 || s.StageBoundaries.BottomBound != 0 {
 		t.Errorf("expected zero-value TopBound/BottomBound for a 2D-only stage, got %v/%v", s.StageBoundaries.TopBound, s.StageBoundaries.BottomBound)
