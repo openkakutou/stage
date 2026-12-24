@@ -198,7 +198,7 @@ func (o *openedStage) show(e stage.BGElement, st stage.BGLayerState) shownLayer 
 // spriteOf is what PlaceBGElements is told about a layer: the sprite's size and
 // axis from the table, with the frame's offset and flips, or the placeholder box.
 func (o *openedStage) spriteOf(shown shownLayer) stage.BGSprite {
-	sprite, known := o.sheet[shown.ref]
+	sprite, known := o.sheet[shown.ref.Wrapped()]
 	if !known {
 		return stage.BGSprite{Width: placeholderSize, Height: placeholderSize, AxisX: placeholderSize / 2, AxisY: placeholderSize / 2}
 	}

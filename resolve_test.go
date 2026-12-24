@@ -142,7 +142,7 @@ func TestResolveAnimationFrame_SkipsZeroDurationFramesInTheMiddleOfTheSequence(t
 	}
 }
 
-func TestSpriteRef_IsBlank_ReportsNegativeGroupOrImage(t *testing.T) {
+func TestSpriteRef_IsBlank_IsExactlyMinusOne(t *testing.T) {
 	cases := []struct {
 		name string
 		ref  SpriteRef
@@ -152,6 +152,10 @@ func TestSpriteRef_IsBlank_ReportsNegativeGroupOrImage(t *testing.T) {
 		{"zero group and image", SpriteRef{Group: 0, Image: 0}, false},
 		{"negative group", SpriteRef{Group: -1, Image: 0}, true},
 		{"negative image", SpriteRef{Group: 0, Image: -1}, true},
+		// Ikemen GO nulls out exactly -1 (anim.go:815, "Mugen only nulls out
+		// -1, other negatives wrap around"): -2 is the sprite 65534.
+		{"group -2 is not blank", SpriteRef{Group: -2, Image: 0}, false},
+		{"image -5 is not blank", SpriteRef{Group: 0, Image: -5}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -159,5 +163,15 @@ func TestSpriteRef_IsBlank_ReportsNegativeGroupOrImage(t *testing.T) {
 				t.Errorf("IsBlank() = %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestSpriteRef_Wrapped_ReadsOtherNegativesAsTheSixteenBitNumber(t *testing.T) {
+	got := SpriteRef{Group: -2, Image: -3}.Wrapped()
+	if want := (SpriteRef{Group: 65534, Image: 65533}); got != want {
+		t.Errorf("Wrapped() = %+v, want %+v", got, want)
+	}
+	if got := (SpriteRef{Group: 5, Image: 6}).Wrapped(); got != (SpriteRef{Group: 5, Image: 6}) {
+		t.Errorf("a positive reference changed: %+v", got)
 	}
 }

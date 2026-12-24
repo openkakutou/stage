@@ -41,7 +41,7 @@ func NewSpriteResolver(groups []sff.SpriteGroup) *SpriteResolver {
 // with a matching (Group, Image) exists in the resolver — a missing
 // reference must fail explicitly rather than silently rendering blank.
 func (r *SpriteResolver) Resolve(ref SpriteRef) (sff.Sprite, error) {
-	sprite, ok := r.sprites[ref]
+	sprite, ok := r.sprites[ref.Wrapped()]
 	if !ok {
 		return sff.Sprite{}, fmt.Errorf("stage: BG element references sprite (group %d, image %d), which was not found in the loaded sprite groups", ref.Group, ref.Image)
 	}

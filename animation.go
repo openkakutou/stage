@@ -48,9 +48,24 @@ type BGAnimation struct {
 var blankSpriteRef = SpriteRef{Group: -1, Image: -1}
 
 // IsBlank reports whether ref is the "no sprite shown" sentinel: a Group or
-// Image below zero.
+// Image of exactly -1. Ikemen GO nulls out -1 only and reads any other
+// negative number as the 16-bit number it wraps to (src/anim.go:815-817
+// @ 54d4148a, "Mugen only nulls out -1, other negatives wrap around"); see
+// Wrapped.
 func (ref SpriteRef) IsBlank() bool {
-	return ref.Group < 0 || ref.Image < 0
+	return ref.Group == -1 || ref.Image == -1
+}
+
+// Wrapped is ref as Ikemen GO looks the sprite up: a negative group or image
+// other than -1 becomes the unsigned 16-bit number it wraps to (-2 is 65534).
+func (ref SpriteRef) Wrapped() SpriteRef {
+	if ref.Group < -1 {
+		ref.Group &= 0xFFFF
+	}
+	if ref.Image < -1 {
+		ref.Image &= 0xFFFF
+	}
+	return ref
 }
 
 // ResolveAnimationFrame returns the sprite an animated BG element should

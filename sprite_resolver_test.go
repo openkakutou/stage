@@ -96,3 +96,16 @@ func TestSpriteResolver_Resolve_WorksTheSameRegardlessOfSFFVersionOrigin(t *test
 		t.Errorf("expected %+v, got %+v", want, got)
 	}
 }
+
+func TestSpriteResolver_Resolve_ReadsANegativeNumberAsTheSixteenBitOneIkemenGOLooksUp(t *testing.T) {
+	groups := []sff.SpriteGroup{{Index: 65534, Sprites: []sff.Sprite{{Group: 65534, Image: 3, Width: 8, Height: 8}}}}
+	resolver := NewSpriteResolver(groups)
+
+	got, err := resolver.Resolve(SpriteRef{Group: -2, Image: 3})
+	if err != nil || got.Group != 65534 {
+		t.Fatalf("Resolve(-2,3) = %+v, %v; want the sprite 65534,3", got, err)
+	}
+	if _, err := resolver.Resolve(SpriteRef{Group: -1, Image: 3}); err == nil {
+		t.Error("-1 names no sprite, it is the blank sentinel")
+	}
+}

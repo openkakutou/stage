@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.1] - 2026-12-24
+
+### Fixed
+- A sprite number of exactly -1 shows nothing, as Ikemen GO nulls out only -1 (src/anim.go); any other negative group or image is read as the 16-bit number it wraps to (`SpriteRef.Wrapped`, used by `Resolve` and the placer). A frame written `-2,0` used to show nothing and now shows the sprite 65534,0 when the sheet has it.
+
 ## [0.35.0] - 2026-12-24
 
 ### Changed
@@ -309,7 +314,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.35.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.35.1...HEAD
+[0.35.1]: https://github.com/openkakutou/stage/compare/v0.35.0...v0.35.1
 [0.35.0]: https://github.com/openkakutou/stage/compare/v0.34.1...v0.35.0
 [0.34.1]: https://github.com/openkakutou/stage/compare/v0.34.0...v0.34.1
 [0.34.0]: https://github.com/openkakutou/stage/compare/v0.33.0...v0.34.0
