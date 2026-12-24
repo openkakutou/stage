@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.1] - 2026-12-24
+
+### Fixed
+- Sprite sheets of version 1 are read as Ikemen GO reads them (sff v0.12.0): a sprite that links to another shows that one, with its palette, and not the sprite before it. No stage of a real collection changes.
+
 ## [0.34.0] - 2026-12-23
 
 ### Changed
@@ -299,7 +304,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.34.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.34.1...HEAD
+[0.34.1]: https://github.com/openkakutou/stage/compare/v0.34.0...v0.34.1
 [0.34.0]: https://github.com/openkakutou/stage/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/openkakutou/stage/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/openkakutou/stage/compare/v0.31.0...v0.32.0
