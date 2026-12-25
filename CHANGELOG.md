@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-25
+
+### Added
+
+- A page opens a sprite sheet once and takes its sprites one at a time: `OpenKakutouStage.openSheet(sffBytes)` keeps the sheet and lists its sprites with how each is stored (`format`), `resolveSheetSprite(handle, group, image)` decodes one, `closeSheet(handle)` frees the sheet. `resolveSprites` and `loadSpriteSheet` take the whole file at each call and are unchanged.
+- `OpenKakutouStage.sheetSpritePNG(handle, group, image)` hands over a sprite the sheet stores as a PNG (formats 10, 11 and 12) as a PNG file that decodes to the module's own pixels: an indexed one carries the sheet's palette in the place of its own, and the chunks that would change the colours are left out. A browser decodes it in native code and outside the page's thread, where the module's decoder took most of the time a stage took to open. It answers `png: null` for a sprite stored otherwise and for a PNG a browser might not decode alike (wrong checksum, 16 bits a channel, a size that is not the sheet's), to be decoded by `resolveSheetSprite`. The 392 PNG sprites of the 49 real sheets of the collection decode to the same pixels.
+
+### Changed
+
+- `resolveSprites` (and `resolveSheetSprite`) hands its pixels to the page as the bytes they are instead of one by one: decoding the 276 PCX sprites of a real version 1 sheet takes 1.57 s of CPU time in Node instead of 1.89 s.
+
 ## [0.39.0] - 2026-12-24
 
 ### Fixed
@@ -342,7 +353,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.39.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.40.0...HEAD
+[0.40.0]: https://github.com/openkakutou/stage/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/openkakutou/stage/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/openkakutou/stage/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/openkakutou/stage/compare/v0.36.0...v0.37.0

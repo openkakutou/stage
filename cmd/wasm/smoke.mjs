@@ -511,6 +511,46 @@ assert(
 const afterResolveSpritesErrorResult = globalThis.OpenKakutouStage.load(defBytes);
 assert(afterResolveSpritesErrorResult.error === null, "module still works after a prior resolveSprites error");
 
+// --- openSheet, sheetSpritePNG, resolveSheetSprite, closeSheet: a sheet given once ---
+const sheetApi = globalThis.OpenKakutouStage;
+const openedSheet = sheetApi.openSheet(sffBytes);
+assert(openedSheet.error === null && openedSheet.handle > 0, `openSheet: a sheet opens (got: ${openedSheet.error})`);
+const listedSprites = JSON.parse(openedSheet.spritesJSON ?? "null");
+assert(
+	listedSprites?.length === 1 && listedSprites[0].group === 0 && listedSprites[0].image === 0 && listedSprites[0].format === 1,
+	`openSheet: lists the sprite with its format, 1 for a version 1 sheet (got: ${openedSheet.spritesJSON})`,
+);
+const noPNG = sheetApi.sheetSpritePNG(openedSheet.handle, 0, 0);
+assert(noPNG.png === null && noPNG.error === null, "sheetSpritePNG: a sprite not stored as a PNG gives none and no error");
+const resolvedOfSheet = sheetApi.resolveSheetSprite(openedSheet.handle, 0, 0);
+assert(
+	resolvedOfSheet.error === null && isDeepStrictEqual(resolvedOfSheet.pixels, foundSprite.pixels) && resolvedOfSheet.width === foundSprite.width,
+	"resolveSheetSprite: gives the pixels resolveSprites gives",
+);
+assert(typeof sheetApi.resolveSheetSprite(openedSheet.handle, 9, 9).error === "string", "resolveSheetSprite: a sprite the sheet lacks reports an error");
+
+const pngSheetBytes = toUint8Array("cmd/wasm/testdata/v2-png.sff");
+const pngSheet = sheetApi.openSheet(pngSheetBytes);
+assert(pngSheet.error === null, `openSheet: a version 2 sheet opens (got: ${pngSheet.error})`);
+for (const { group, image, format } of JSON.parse(pngSheet.spritesJSON ?? "[]")) {
+	const { png, error } = sheetApi.sheetSpritePNG(pngSheet.handle, group, image);
+	assert(
+		error === null && png instanceof Uint8Array && png[0] === 0x89 && png[1] === 0x50,
+		`sheetSpritePNG: sprite (${group}, ${image}) of format ${format} comes as a PNG (got: ${error})`,
+	);
+}
+assert(typeof sheetApi.sheetSpritePNG(pngSheet.handle, 99, 0).error === "string", "sheetSpritePNG: a sprite the sheet lacks reports an error");
+assert(sheetApi.closeSheet(openedSheet.handle).error === null, "closeSheet: frees the sheet");
+assert(typeof sheetApi.closeSheet(openedSheet.handle).error === "string", "closeSheet: a second close is an error");
+assert(typeof sheetApi.resolveSheetSprite(openedSheet.handle, 0, 0).error === "string", "resolveSheetSprite: a closed sheet is an error");
+assert(typeof sheetApi.sheetSpritePNG(openedSheet.handle, 0, 0).error === "string", "sheetSpritePNG: a closed sheet is an error");
+const garbageSheet = sheetApi.openSheet(new TextEncoder().encode("garbage"));
+assert(garbageSheet.handle === null && garbageSheet.spritesJSON === null && typeof garbageSheet.error === "string", "openSheet: a malformed sheet reports an error");
+for (const call of ["openSheet", "sheetSpritePNG", "resolveSheetSprite", "closeSheet"]) {
+	assert(typeof sheetApi[call]().error === "string", `${call}: missing arguments report an error`);
+}
+assert(sheetApi.closeSheet(pngSheet.handle).error === null, "closeSheet: frees the version 2 sheet");
+
 if (process.exitCode) {
 	console.error("\nsmoke test FAILED");
 } else {

@@ -342,6 +342,51 @@ it calls.
     argument count.
 - Same never-throws, never-broken-after-an-error guarantee as `load`.
 
+### Taking the sprites of a sheet given once
+
+```js
+globalThis.OpenKakutouStage.openSheet(sffBytes)                      // { handle, spritesJSON, error }
+globalThis.OpenKakutouStage.sheetSpritePNG(handle, group, image)     // { png, error }
+globalThis.OpenKakutouStage.resolveSheetSprite(handle, group, image) // { pixels, width, height, error }
+globalThis.OpenKakutouStage.closeSheet(handle)                       // { error }
+```
+
+`loadSpriteSheet` and `resolveSprites` take the whole file at each call. A page
+that shows its sprites as they come opens the sheet once with `openSheet`:
+
+- `handle` is a positive integer that names the sheet for the other three calls,
+  until `closeSheet` frees it (nothing else does);
+- `spritesJSON` is the JSON text of an array of
+  `{ group, image, width, height, axisX, axisY, palette, format }`, by group,
+  each `(group, image)` once: of two sprites of one number the first, as in Ikemen
+  GO. `format` is how the pixels the sprite draws are stored: 1 for a version 1
+  sheet (PCX), else the version 2 code (0 raw, 2 RLE8, 3 RLE5, 4 LZ5, 10 PNG8, 11
+  PNG24, 12 PNG32), a linked sprite having the one of the sprite it links to.
+
+`sheetSpritePNG` gives a sprite stored as a PNG as a `Uint8Array` holding a PNG
+file that decodes to the pixels `resolveSheetSprite` gives: the sheet's palette is
+written in the place of an indexed PNG's own (the game ignores that one), and the
+chunks that change the colours (`gAMA`, `iCCP`, `sRGB`...) are left out. The
+browser decodes it many times faster than this module, outside the thread that
+asks. `png` is `null`, with no error, for a sprite stored otherwise, and for a PNG a
+browser might not decode as this module does (a wrong checksum, 16 bits a channel,
+a size that is not the sheet's): decode it with `resolveSheetSprite`, which also
+says what is wrong with one that cannot be read. `error` is set for a handle that
+is not open or a sprite the sheet lacks.
+
+```js
+const { handle, spritesJSON } = OpenKakutouStage.openSheet(sffBytes);
+const { png } = OpenKakutouStage.sheetSpritePNG(handle, 0, 0);
+if (png !== null) {
+  // premultiplied, as a canvas holds it; no colour profile, as the game
+  const bitmap = await createImageBitmap(new Blob([png], { type: "image/png" }), {
+    premultiplyAlpha: "premultiply",
+    colorSpaceConversion: "none",
+  });
+}
+OpenKakutouStage.closeSheet(handle);
+```
+
 ### Resolving sprite pixels
 
 ```js
@@ -418,7 +463,7 @@ for (const result of results) {
 `cmd/wasm/smoke.mjs` is a Node.js harness that loads a built module the
 same way a browser would (via `wasm_exec.js`) and exercises both the
 nominal path and error paths for `load`, `save`, `resolveAnimationFrames`,
-`resolveSprites`, `resolveBGBlends`, `placeBGElements`, `openStage`, `placeBGElementsOf`, `setStageSprites`, `drawStage`, `closeStage` and `resolveBGCtrlState`, and an internal panic's error — the closest thing to `go test` this file has, since
+`resolveSprites`, `resolveBGBlends`, `placeBGElements`, `openStage`, `placeBGElementsOf`, `setStageSprites`, `drawStage`, `closeStage`, `openSheet`, `sheetSpritePNG`, `resolveSheetSprite`, `closeSheet` and `resolveBGCtrlState`, and an internal panic's error — the closest thing to `go test` this file has, since
 `syscall/js` code cannot run under the plain Go toolchain:
 
 ```sh

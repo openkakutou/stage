@@ -23,16 +23,22 @@ import (
 	"fmt"
 	"image/color"
 	"syscall/js"
+	"unsafe"
 
 	"github.com/openkakutou/sff"
 	stage "github.com/openkakutou/stage"
 	"github.com/openkakutou/stage/cmd/wasm/internal/guard"
 	"github.com/openkakutou/stage/cmd/wasm/internal/placer"
+	"github.com/openkakutou/stage/cmd/wasm/internal/sheet"
 )
 
 // opened holds the stages a page has opened with openStage, until it closes
 // them with closeStage.
 var opened = placer.New()
+
+// sheets holds the sprite sheets a page has opened with openSheet, until it
+// closes them with closeSheet.
+var sheets = sheet.New()
 
 func main() {
 	globalName := "OpenKakutouStage"
@@ -47,9 +53,13 @@ func main() {
 		"placeBGElements":        exported("placeBGElements", func(err error) any { return placeBGElementsResult(nil, err) }, placeBGElements),
 		"openStage":              exported("openStage", func(err error) any { return openStageResult(0, err) }, openStage),
 		"placeBGElementsOf":      exported("placeBGElementsOf", func(err error) any { return placementsJSONResult(nil, err) }, placeBGElementsOf),
-		"setStageSprites":        exported("setStageSprites", func(err error) any { return closeStageResult(err) }, setStageSprites),
+		"setStageSprites":        exported("setStageSprites", func(err error) any { return errorResult(err) }, setStageSprites),
 		"drawStage":              exported("drawStage", func(err error) any { return layersJSONResult(nil, err) }, drawStage),
-		"closeStage":             exported("closeStage", func(err error) any { return closeStageResult(err) }, closeStage),
+		"closeStage":             exported("closeStage", func(err error) any { return errorResult(err) }, closeStage),
+		"openSheet":              exported("openSheet", func(err error) any { return openSheetResult(0, nil, err) }, openSheet),
+		"sheetSpritePNG":         exported("sheetSpritePNG", func(err error) any { return sheetSpritePNGResult(nil, err) }, sheetSpritePNG),
+		"resolveSheetSprite":     exported("resolveSheetSprite", func(err error) any { return resolveSpritesResult(nil, 0, 0, err) }, resolveSheetSprite),
+		"closeSheet":             exported("closeSheet", func(err error) any { return errorResult(err) }, closeSheet),
 	}))
 
 	// Registering js.FuncOf callbacks does not keep the Go runtime alive on
@@ -162,9 +172,7 @@ func saveResult(fileBytes []byte, err error) map[string]any {
 	if err != nil {
 		return map[string]any{"bytes": nil, "error": err.Error()}
 	}
-	arr := js.Global().Get("Uint8Array").New(len(fileBytes))
-	js.CopyBytesToJS(arr, fileBytes)
-	return map[string]any{"bytes": arr, "error": nil}
+	return map[string]any{"bytes": bytesToJS(fileBytes), "error": nil}
 }
 
 // animationFrameRequest is one entry of resolveAnimationFrames's input
@@ -373,16 +381,23 @@ func resolveSpritesResult(pixels []color.RGBA, width, height int, err error) map
 	return map[string]any{"pixels": rgbaToJS(pixels), "width": width, "height": height, "error": nil}
 }
 
-// rgbaToJS converts a slice of decoded RGBA pixels into a flat JS
-// Uint8Array (4 bytes per pixel, R/G/B/A in order) — the same transfer
-// shape the sibling character repo's own resolveSprites uses.
+// rgbaToJS copies a slice of decoded RGBA pixels into a flat JS Uint8Array
+// (4 bytes per pixel, R/G/B/A in order) — the same transfer shape the sibling
+// character repo's own resolveSprites uses. The slice is handed over as the
+// bytes it already is (color.RGBA is its four bytes, in that order): writing
+// them one by one was a sixth of the time of a sheet of PCX sprites.
 func rgbaToJS(pixels []color.RGBA) js.Value {
-	buf := make([]byte, len(pixels)*4)
-	for i, p := range pixels {
-		buf[i*4], buf[i*4+1], buf[i*4+2], buf[i*4+3] = p.R, p.G, p.B, p.A
+	if len(pixels) == 0 {
+		return bytesToJS(nil)
 	}
-	arr := js.Global().Get("Uint8Array").New(len(buf))
-	js.CopyBytesToJS(arr, buf)
+	const pixelSize = int(unsafe.Sizeof(color.RGBA{}))
+	return bytesToJS(unsafe.Slice((*byte)(unsafe.Pointer(&pixels[0])), pixelSize*len(pixels)))
+}
+
+// bytesToJS copies b into a new JS Uint8Array.
+func bytesToJS(b []byte) js.Value {
+	arr := js.Global().Get("Uint8Array").New(len(b))
+	js.CopyBytesToJS(arr, b)
 	return arr
 }
 
@@ -585,7 +600,7 @@ func placeBGElementsOf(this js.Value, args []js.Value) any {
 	if len(args) != 3 {
 		return placementsJSONResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElementsOf: expected 3 arguments (handle, requestJSON, sprites), got %d", len(args)))
 	}
-	handle, err := handleFromJS(args[0])
+	handle, err := integerFromJS(args[0])
 	if err != nil {
 		return placementsJSONResult(nil, fmt.Errorf("OpenKakutouStage.placeBGElementsOf: handle: %w", err))
 	}
@@ -666,28 +681,28 @@ func placementsJSONResult(placementsJSON []byte, err error) map[string]any {
 // argument count). Never throws.
 func closeStage(this js.Value, args []js.Value) any {
 	if len(args) != 1 {
-		return closeStageResult(fmt.Errorf("OpenKakutouStage.closeStage: expected 1 argument (handle), got %d", len(args)))
+		return errorResult(fmt.Errorf("OpenKakutouStage.closeStage: expected 1 argument (handle), got %d", len(args)))
 	}
-	handle, err := handleFromJS(args[0])
+	handle, err := integerFromJS(args[0])
 	if err != nil {
-		return closeStageResult(fmt.Errorf("OpenKakutouStage.closeStage: handle: %w", err))
+		return errorResult(fmt.Errorf("OpenKakutouStage.closeStage: handle: %w", err))
 	}
 	if err := opened.Close(handle); err != nil {
-		return closeStageResult(fmt.Errorf("OpenKakutouStage.closeStage: %w", err))
+		return errorResult(fmt.Errorf("OpenKakutouStage.closeStage: %w", err))
 	}
-	return closeStageResult(nil)
+	return errorResult(nil)
 }
 
-// closeStageResult builds closeStage's { error } return shape.
-func closeStageResult(err error) map[string]any {
+// errorResult builds the { error } return shape of the calls that give nothing back.
+func errorResult(err error) map[string]any {
 	if err != nil {
 		return map[string]any{"error": err.Error()}
 	}
 	return map[string]any{"error": nil}
 }
 
-// handleFromJS reads a handle, which must be a JS number holding an integer.
-func handleFromJS(v js.Value) (int, error) {
+// integerFromJS reads an integer, a handle or a sprite's number, which must be a JS number.
+func integerFromJS(v js.Value) (int, error) {
 	if v.Type() != js.TypeNumber {
 		return 0, fmt.Errorf("expected a number, got %v", v.Type())
 	}
@@ -712,15 +727,15 @@ const sheetFields = 6
 // count). Never throws.
 func setStageSprites(this js.Value, args []js.Value) any {
 	if len(args) != 2 {
-		return closeStageResult(fmt.Errorf("OpenKakutouStage.setStageSprites: expected 2 arguments (handle, table), got %d", len(args)))
+		return errorResult(fmt.Errorf("OpenKakutouStage.setStageSprites: expected 2 arguments (handle, table), got %d", len(args)))
 	}
-	handle, err := handleFromJS(args[0])
+	handle, err := integerFromJS(args[0])
 	if err != nil {
-		return closeStageResult(fmt.Errorf("OpenKakutouStage.setStageSprites: handle: %w", err))
+		return errorResult(fmt.Errorf("OpenKakutouStage.setStageSprites: handle: %w", err))
 	}
 	ints, err := int32sFromJS(args[1], sheetFields)
 	if err != nil {
-		return closeStageResult(fmt.Errorf("OpenKakutouStage.setStageSprites: table: %w", err))
+		return errorResult(fmt.Errorf("OpenKakutouStage.setStageSprites: table: %w", err))
 	}
 	table := make([]placer.SheetSprite, len(ints)/sheetFields)
 	for i := range table {
@@ -728,9 +743,9 @@ func setStageSprites(this js.Value, args []js.Value) any {
 		table[i] = placer.SheetSprite{Group: n[0], Image: n[1], Width: n[2], Height: n[3], AxisX: n[4], AxisY: n[5]}
 	}
 	if err := opened.SetSprites(handle, table); err != nil {
-		return closeStageResult(fmt.Errorf("OpenKakutouStage.setStageSprites: %w", err))
+		return errorResult(fmt.Errorf("OpenKakutouStage.setStageSprites: %w", err))
 	}
-	return closeStageResult(nil)
+	return errorResult(nil)
 }
 
 // drawStage is OpenKakutouStage.drawStage(handle, requestJSON) as seen from JS:
@@ -743,7 +758,7 @@ func drawStage(this js.Value, args []js.Value) any {
 	if len(args) != 2 {
 		return layersJSONResult(nil, fmt.Errorf("OpenKakutouStage.drawStage: expected 2 arguments (handle, requestJSON), got %d", len(args)))
 	}
-	handle, err := handleFromJS(args[0])
+	handle, err := integerFromJS(args[0])
 	if err != nil {
 		return layersJSONResult(nil, fmt.Errorf("OpenKakutouStage.drawStage: handle: %w", err))
 	}
@@ -768,4 +783,118 @@ func layersJSONResult(layersJSON []byte, err error) map[string]any {
 		return map[string]any{"layersJSON": nil, "error": err.Error()}
 	}
 	return map[string]any{"layersJSON": string(layersJSON), "error": nil}
+}
+
+// openSheet is OpenKakutouStage.openSheet(sffBytes) as seen from JS: sffBytes
+// is a Uint8Array holding a .sff sprite sheet, version 1 or 2. It keeps the
+// sheet, once, and returns { handle, spritesJSON, error }: handle is a positive
+// integer naming it for sheetSpritePNG, resolveSheetSprite and closeSheet;
+// spritesJSON is the JSON text of its sprites, each number once,
+// { group, image, width, height, axisX, axisY, palette, format }
+// (sheet.Sprite). Both are null on error. The sheet stays held until
+// closeSheet. Never throws.
+func openSheet(this js.Value, args []js.Value) any {
+	if len(args) != 1 {
+		return openSheetResult(0, nil, fmt.Errorf("OpenKakutouStage.openSheet: expected 1 argument (sffBytes), got %d", len(args)))
+	}
+	sffBytes, err := bytesFromJS(args[0])
+	if err != nil {
+		return openSheetResult(0, nil, fmt.Errorf("OpenKakutouStage.openSheet: sffBytes: %w", err))
+	}
+	handle, err := sheets.Open(sffBytes)
+	if err != nil {
+		return openSheetResult(0, nil, err)
+	}
+	sprites, err := sheets.Sprites(handle)
+	if err != nil {
+		return openSheetResult(0, nil, fmt.Errorf("OpenKakutouStage.openSheet: %w", err))
+	}
+	data, err := json.Marshal(sprites)
+	if err != nil {
+		return openSheetResult(0, nil, fmt.Errorf("OpenKakutouStage.openSheet: encoding result as JSON: %w", err))
+	}
+	return openSheetResult(handle, data, nil)
+}
+
+// openSheetResult builds the { handle, spritesJSON, error } return shape.
+func openSheetResult(handle int, spritesJSON []byte, err error) map[string]any {
+	if err != nil {
+		return map[string]any{"handle": nil, "spritesJSON": nil, "error": err.Error()}
+	}
+	return map[string]any{"handle": handle, "spritesJSON": string(spritesJSON), "error": nil}
+}
+
+// sheetSpritePNG is OpenKakutouStage.sheetSpritePNG(handle, group, image) as
+// seen from JS. Returns { png, error }: png is a Uint8Array holding a PNG file
+// that decodes to the pixels resolveSheetSprite gives, null for a sprite the
+// sheet does not store as a PNG, or whose PNG a browser might not decode as
+// this module does; that is no error: decode it with resolveSheetSprite. error
+// is set for a handle that is not open or a sprite the sheet lacks. Never
+// throws.
+func sheetSpritePNG(this js.Value, args []js.Value) any {
+	handle, group, image, err := sheetSpriteFromJS(args)
+	if err != nil {
+		return sheetSpritePNGResult(nil, fmt.Errorf("OpenKakutouStage.sheetSpritePNG: %w", err))
+	}
+	file, err := sheets.PNG(handle, group, image)
+	if err != nil {
+		return sheetSpritePNGResult(nil, fmt.Errorf("OpenKakutouStage.sheetSpritePNG: %w", err))
+	}
+	return sheetSpritePNGResult(file, nil)
+}
+
+// sheetSpritePNGResult builds the { png, error } return shape.
+func sheetSpritePNGResult(file []byte, err error) map[string]any {
+	if err != nil {
+		return map[string]any{"png": nil, "error": err.Error()}
+	}
+	if file == nil {
+		return map[string]any{"png": nil, "error": nil}
+	}
+	return map[string]any{"png": bytesToJS(file), "error": nil}
+}
+
+// resolveSheetSprite is OpenKakutouStage.resolveSheetSprite(handle, group,
+// image) as seen from JS: it decodes one sprite of a sheet opened with
+// openSheet with its own palette, and returns one entry of resolveSprites'
+// result, { pixels, width, height, error }. Never throws.
+func resolveSheetSprite(this js.Value, args []js.Value) any {
+	handle, group, image, err := sheetSpriteFromJS(args)
+	if err != nil {
+		return resolveSpritesResult(nil, 0, 0, fmt.Errorf("OpenKakutouStage.resolveSheetSprite: %w", err))
+	}
+	return resolveSpritesResult(sheets.Pixels(handle, group, image))
+}
+
+// sheetSpriteFromJS reads the (handle, group, image) arguments naming one
+// sprite of an opened sheet.
+func sheetSpriteFromJS(args []js.Value) (handle, group, image int, err error) {
+	if len(args) != 3 {
+		return 0, 0, 0, fmt.Errorf("expected 3 arguments (handle, group, image), got %d", len(args))
+	}
+	var numbers [3]int
+	for i, name := range []string{"handle", "group", "image"} {
+		numbers[i], err = integerFromJS(args[i])
+		if err != nil {
+			return 0, 0, 0, fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	return numbers[0], numbers[1], numbers[2], nil
+}
+
+// closeSheet is OpenKakutouStage.closeSheet(handle) as seen from JS: it frees
+// the sheet opened as handle. Returns { error }: null on success, else the
+// reason (a handle that is not open, a wrong argument count). Never throws.
+func closeSheet(this js.Value, args []js.Value) any {
+	if len(args) != 1 {
+		return errorResult(fmt.Errorf("OpenKakutouStage.closeSheet: expected 1 argument (handle), got %d", len(args)))
+	}
+	handle, err := integerFromJS(args[0])
+	if err != nil {
+		return errorResult(fmt.Errorf("OpenKakutouStage.closeSheet: handle: %w", err))
+	}
+	if err := sheets.Close(handle); err != nil {
+		return errorResult(fmt.Errorf("OpenKakutouStage.closeSheet: %w", err))
+	}
+	return errorResult(nil)
 }
