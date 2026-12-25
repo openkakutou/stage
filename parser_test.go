@@ -96,7 +96,7 @@ layerno = 1
 		t.Errorf("expected cloud DeltaX/DeltaY 0.5/0.8, got %v/%v", cloud.DeltaX, cloud.DeltaY)
 	}
 	if cloud.StartX != 10 || cloud.StartY != 20 {
-		t.Errorf("expected cloud StartX/StartY 10/20, got %d/%d", cloud.StartX, cloud.StartY)
+		t.Errorf("expected cloud StartX/StartY 10/20, got %v/%v", cloud.StartX, cloud.StartY)
 	}
 
 	torch := s.Elements[2]
@@ -299,7 +299,7 @@ func TestParse_UntypedElement_StaysAtDefaults(t *testing.T) {
 		"empty":          "[BG x]\ntype =\n" + body,
 		"type last":      "[BG x]\n" + body + "type = \n",
 	}
-	want := BGElement{RoundPos: true, Name: "x", NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
+	want := BGElement{Name: "x", NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
 	for name, src := range sources {
 		s, err := Parse(strings.NewReader(src))
 		if err != nil {
@@ -486,7 +486,7 @@ func TestParse_EmptyInput_ReturnsIkemenGODefaultsAndNoError(t *testing.T) {
 	if s.Elements != nil {
 		t.Errorf("expected nil Elements, got %v", s.Elements)
 	}
-	wantBGdef := BGdef{RoundPos: true, XScale: 1, YScale: 1, LocalCoordWidth: 320, LocalCoordHeight: 240, ZoomOut: 1, ZoomIn: 1, Tension: 50}
+	wantBGdef := BGdef{XScale: 1, YScale: 1, LocalCoordWidth: 320, LocalCoordHeight: 240, ZoomOut: 1, ZoomIn: 1, Tension: 50}
 	wantStarts := PlayerStarts{PartnerSpacing: 25}
 	wantStarts.Players[0].X, wantStarts.Players[1].X = -70, 70
 	if s.BGdef != wantBGdef || s.CameraBounds != (CameraBounds{}) || s.StageBoundaries != (StageBoundaries{Left: -1000, Right: 1000}) || s.PlayerStarts != wantStarts {
@@ -573,7 +573,7 @@ p2startz = 10
 	if s.StageBoundaries.TopBound != -50 || s.StageBoundaries.BottomBound != 50 {
 		t.Errorf("expected StageBoundaries TopBound/BottomBound -50/50, got %v/%v", s.StageBoundaries.TopBound, s.StageBoundaries.BottomBound)
 	}
-	wantStartZ := PlayerStartZ{P1: -10, P2: 10}
+	wantStartZ := PlayerStartZ{P1: -10, P2: 10, P3: -10, P4: 10, P5: -10, P6: 10, P7: -10, P8: 10}
 	if s.PlayerStartZ != wantStartZ {
 		t.Errorf("expected PlayerStartZ %+v, got %+v", wantStartZ, s.PlayerStartZ)
 	}
@@ -622,35 +622,6 @@ p8startz = 8
 	want := PlayerStartZ{P1: 1, P2: 2, P3: 3, P4: 4, P5: 5, P6: 6, P7: 7, P8: 8}
 	if s.PlayerStartZ != want {
 		t.Errorf("expected PlayerStartZ %+v, got %+v", want, s.PlayerStartZ)
-	}
-}
-
-func TestParse_InvalidModelOffset_ReturnsLineNumberedError(t *testing.T) {
-	src := `[Model]
-offset = notatriple
-`
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error for a malformed offset triple")
-	}
-	if !strings.Contains(err.Error(), "line 2") {
-		t.Errorf("expected the error to name line 2, got: %v", err)
-	}
-}
-
-func TestParse_MalformedSectionHeader_ReturnsLineNumberedError(t *testing.T) {
-	src := `[Camera]
-boundleft = -10
-[BG broken
-type = normal
-`
-
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error for a section header missing its closing bracket")
-	}
-	if !strings.Contains(err.Error(), "line 3") {
-		t.Errorf("expected the error to name line 3, got: %v", err)
 	}
 }
 
@@ -969,8 +940,8 @@ func TestParse_NumbersWithTrailingTextInEverySection_ReadLeadingNumber(t *testin
 		t.Errorf("ScreenLeft = %v, want 20", got)
 	}
 	el := s.Elements[0]
-	if el.ID != 3 || el.LayerNo != 2 || el.StartX != 4 || el.StartY != 5 || el.XScaleTop != 2 || el.XScaleBottom != 3 {
-		t.Errorf("element = %+v, want id 3, layerno 2, start 4,5, xscale 2,3", el)
+	if el.ID != 3 || el.LayerNo != 2 || el.StartX != 4 || el.StartY != 5.9 || el.XScaleTop != 2 || el.XScaleBottom != 3 {
+		t.Errorf("element = %+v, want id 3, layerno 2, start 4,5.9, xscale 2,3", el)
 	}
 }
 

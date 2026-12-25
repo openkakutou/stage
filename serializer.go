@@ -39,7 +39,19 @@ import (
 // controller (ctrlID omitted when empty, looptime/time when zero, Params in order);
 // Parse reads them back into an equal BGCtrlDefs, except for values that
 // contain ';' or a line break.
+//
+// A stage with no version that does not floor the camera (BGdef.RoundPos false),
+// as a new one, is given "mugenversion = 1.1": a file with none floors it.
 func Serialize(w io.Writer, s Stage) error {
+	if s.MugenVersion == "" && s.IkemenVersion == "" && !s.BGdef.RoundPos {
+		s.MugenVersion = "1.1"
+	}
+	return writeStage(w, s)
+}
+
+// writeStage is Serialize with the versions as s has them: a RoundPos they do
+// not give is written as [BGDef] "roundpos".
+func writeStage(w io.Writer, s Stage) error {
 	is3D := s.BGdef.ModelFile != ""
 
 	if err := writeInfoSection(w, s); err != nil {
@@ -48,7 +60,7 @@ func Serialize(w io.Writer, s Stage) error {
 	if err := writeMusicSection(w, s); err != nil {
 		return err
 	}
-	if err := writeBGDefSection(w, s.BGdef); err != nil {
+	if err := writeBGDefSection(w, s); err != nil {
 		return err
 	}
 	if is3D && modelSectionIsWritten(s) {
@@ -95,18 +107,12 @@ func Serialize(w io.Writer, s Stage) error {
 // default, except a looptime written as 0 when ZeroLoopTime says so; Params follow in order.
 func writeBGCtrlDefs(w io.Writer, defs []BGCtrlDef) error {
 	var b strings.Builder
-	for _, def := range defs {
-		b.WriteString("[BGCtrlDef")
-		if def.Name != "" {
-			b.WriteString(" " + def.Name)
+	for group, def := range defs {
+		// Only the first group can stand without a header: written after another,
+		// its controllers would join that one.
+		if !def.NoHeader || group > 0 {
+			writeBGCtrlDefHeader(&b, def)
 		}
-		b.WriteString("]\n")
-		writeBGCtrlIDs(&b, def.CtrlIDs)
-		if def.ZeroLoopTime && def.LoopTime == 0 {
-			b.WriteString("looptime = 0\n")
-		}
-		writeBGCtrlInt(&b, "looptime", def.LoopTime)
-		b.WriteString("\n")
 		for i, c := range def.Controllers {
 			fmt.Fprintf(&b, "[BGCtrl %d]\ntype = %s\n", i+1, formatBGCtrlValue(c.Type))
 			writeBGCtrlIDs(&b, c.CtrlIDs)
@@ -121,6 +127,21 @@ func writeBGCtrlDefs(w io.Writer, defs []BGCtrlDef) error {
 		return fmt.Errorf("stage: writing BGCtrlDef sections: %w", err)
 	}
 	return nil
+}
+
+// writeBGCtrlDefHeader writes a "[BGCtrlDef]" section without its controllers.
+func writeBGCtrlDefHeader(b *strings.Builder, def BGCtrlDef) {
+	b.WriteString("[BGCtrlDef")
+	if def.Name != "" {
+		b.WriteString(" " + def.Name)
+	}
+	b.WriteString("]\n")
+	writeBGCtrlIDs(b, def.CtrlIDs)
+	if def.ZeroLoopTime && def.LoopTime == 0 {
+		b.WriteString("looptime = 0\n")
+	}
+	writeBGCtrlInt(b, "looptime", def.LoopTime)
+	b.WriteString("\n")
 }
 
 // writeBGCtrlIDs writes a "ctrlID" line, omitted when the list is empty.
@@ -156,6 +177,11 @@ func writeInfoSection(w io.Writer, s Stage) error {
 			return fmt.Errorf("stage: writing name: %w", err)
 		}
 	}
+	if s.DisplayName != "" {
+		if _, err := fmt.Fprintf(w, "displayname = \"%s\"\n", s.DisplayName); err != nil {
+			return fmt.Errorf("stage: writing displayname: %w", err)
+		}
+	}
 	if s.Author != "" {
 		if _, err := fmt.Fprintf(w, "author = \"%s\"\n", s.Author); err != nil {
 			return fmt.Errorf("stage: writing author: %w", err)
@@ -171,10 +197,13 @@ func writeInfoSection(w io.Writer, s Stage) error {
 			return fmt.Errorf("stage: writing roundloop: %w", err)
 		}
 	}
-	if !s.BGdef.RoundPos {
-		// A file with no version floors the camera in Ikemen GO.
-		if _, err := fmt.Fprintln(w, "mugenversion = 1.1"); err != nil {
-			return fmt.Errorf("stage: writing mugenversion: %w", err)
+	versions := []struct{ key, value string }{{"mugenversion", s.MugenVersion}, {"ikemenversion", s.IkemenVersion}}
+	for _, version := range versions {
+		if version.value == "" {
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "%s = %s\n", version.key, version.value); err != nil {
+			return fmt.Errorf("stage: writing %s: %w", version.key, err)
 		}
 	}
 	if _, err := fmt.Fprintln(w); err != nil {
@@ -205,7 +234,8 @@ func writeMusicSection(w io.Writer, s Stage) error {
 	return nil
 }
 
-func writeBGDefSection(w io.Writer, bgdef BGdef) error {
+func writeBGDefSection(w io.Writer, s Stage) error {
+	bgdef := s.BGdef
 	if _, err := fmt.Fprintln(w, "[BGDef]"); err != nil {
 		return fmt.Errorf("stage: writing [BGDef] header: %w", err)
 	}
@@ -219,10 +249,34 @@ func writeBGDefSection(w io.Writer, bgdef BGdef) error {
 			return fmt.Errorf("stage: writing model: %w", err)
 		}
 	}
+	if bgdef.ClearColor != (RGB{}) {
+		c := bgdef.ClearColor
+		if _, err := fmt.Fprintf(w, "bgclearcolor = %d,%d,%d\n", c.R, c.G, c.B); err != nil {
+			return fmt.Errorf("stage: writing bgclearcolor: %w", err)
+		}
+	}
+	if bgdef.DebugBG {
+		if _, err := fmt.Fprintln(w, "debugbg = 1"); err != nil {
+			return fmt.Errorf("stage: writing debugbg: %w", err)
+		}
+	}
+	if bgdef.RoundPos != oldMugenStage(s) {
+		if _, err := fmt.Fprintf(w, "roundpos = %d\n", boolDigit(bgdef.RoundPos)); err != nil {
+			return fmt.Errorf("stage: writing roundpos: %w", err)
+		}
+	}
 	if _, err := fmt.Fprintln(w); err != nil {
 		return fmt.Errorf("stage: writing section separator: %w", err)
 	}
 	return nil
+}
+
+// boolDigit is a boolean as a .def writes it.
+func boolDigit(on bool) int {
+	if on {
+		return 1
+	}
+	return 0
 }
 
 // modelSectionIsWritten tells whether "[Model]" has anything to say: it was
@@ -583,18 +637,13 @@ func writePlayerInfoSection(w io.Writer, s Stage) error {
 		if _, err := fmt.Fprintf(w, "botbound = %s\n", formatStageFloat(bounds.BottomBound)); err != nil {
 			return fmt.Errorf("stage: writing botbound: %w", err)
 		}
-		startZ := []struct {
-			key   string
-			value int
-		}{
-			{"p1startz", s.PlayerStartZ.P1}, {"p2startz", s.PlayerStartZ.P2},
-			{"p3startz", s.PlayerStartZ.P3}, {"p4startz", s.PlayerStartZ.P4},
-			{"p5startz", s.PlayerStartZ.P5}, {"p6startz", s.PlayerStartZ.P6},
-			{"p7startz", s.PlayerStartZ.P7}, {"p8startz", s.PlayerStartZ.P8},
-		}
-		for _, f := range startZ {
-			if _, err := fmt.Fprintf(w, "%s = %d\n", f.key, f.value); err != nil {
-				return fmt.Errorf("stage: writing %s: %w", f.key, err)
+		for i, z := range s.PlayerStartZ.fields() {
+			// Players 3 and up start at the depth of player 1 or 2 without a key.
+			if i >= 2 && *z == s.PlayerStartZ.defaultOf(i) {
+				continue
+			}
+			if _, err := fmt.Fprintf(w, "p%dstartz = %d\n", i+1, *z); err != nil {
+				return fmt.Errorf("stage: writing p%dstartz: %w", i+1, err)
 			}
 		}
 	}
@@ -620,11 +669,7 @@ func writeBGElementSection(w io.Writer, el BGElement, stageRoundPos bool) error 
 		return fmt.Errorf("stage: writing type: %w", err)
 	}
 	if el.RoundPos != stageRoundPos {
-		value := 0
-		if el.RoundPos {
-			value = 1
-		}
-		if _, err := fmt.Fprintf(w, "roundpos = %d\n", value); err != nil {
+		if _, err := fmt.Fprintf(w, "roundpos = %d\n", boolDigit(el.RoundPos)); err != nil {
 			return fmt.Errorf("stage: writing [BG %s] roundpos: %w", el.Name, err)
 		}
 	}
@@ -646,8 +691,13 @@ func writeBGElementSection(w io.Writer, el BGElement, stageRoundPos bool) error 
 	if _, err := fmt.Fprintf(w, "layerno = %d\n", el.LayerNo); err != nil {
 		return fmt.Errorf("stage: writing layerno: %w", err)
 	}
-	if _, err := fmt.Fprintf(w, "start = %d,%d\n", el.StartX, el.StartY); err != nil {
+	if _, err := fmt.Fprintf(w, "start = %s,%s\n", formatStageFloat(el.StartX), formatStageFloat(el.StartY)); err != nil {
 		return fmt.Errorf("stage: writing start: %w", err)
+	}
+	if el.PositionLink {
+		if _, err := fmt.Fprintln(w, "positionlink = 1"); err != nil {
+			return fmt.Errorf("stage: writing positionlink: %w", err)
+		}
 	}
 	if _, err := fmt.Fprintf(w, "delta = %s,%s\n", formatStageFloat(el.DeltaX), formatStageFloat(el.DeltaY)); err != nil {
 		return fmt.Errorf("stage: writing delta: %w", err)
@@ -731,6 +781,11 @@ func writeBGElementWindowKeys(w io.Writer, el BGElement) error {
 	if el.Window != nil {
 		if _, err := fmt.Fprintf(w, "window = %d,%d,%d,%d\n", el.Window[0], el.Window[1], el.Window[2], el.Window[3]); err != nil {
 			return fmt.Errorf("stage: writing window: %w", err)
+		}
+	}
+	if el.MaskWindow != nil {
+		if _, err := fmt.Fprintf(w, "maskwindow = %d,%d,%d,%d\n", el.MaskWindow[0], el.MaskWindow[1], el.MaskWindow[2], el.MaskWindow[3]); err != nil {
+			return fmt.Errorf("stage: writing maskwindow: %w", err)
 		}
 	}
 	if el.WindowDeltaX != 0 || el.WindowDeltaY != 0 {
@@ -884,11 +939,7 @@ func writeBGVideoKeys(w io.Writer, el BGElement) error {
 		lines = append(lines, "scalefilter = "+*v.ScaleFilter)
 	}
 	if v.Loop != nil {
-		loop := 0
-		if *v.Loop {
-			loop = 1
-		}
-		lines = append(lines, fmt.Sprintf("loop = %d", loop))
+		lines = append(lines, fmt.Sprintf("loop = %d", boolDigit(*v.Loop)))
 	}
 	for _, line := range lines {
 		if _, err := fmt.Fprintln(w, line); err != nil {

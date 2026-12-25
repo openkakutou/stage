@@ -96,9 +96,18 @@ type BGElement struct {
 	// characters, 1 draws in front of them (.def BG element "layerno").
 	LayerNo int `json:"layerNo"`
 	// StartX and StartY are this element's starting position, in the
-	// stage's local coordinate units (.def BG element "start").
-	StartX int `json:"startX"`
-	StartY int `json:"startY"`
+	// stage's local coordinate units (.def BG element "start"), counted from
+	// another element's with PositionLink.
+	StartX float64 `json:"startX"`
+	StartY float64 `json:"startY"`
+	// PositionLink makes the element follow the nearest one before it that has
+	// no PositionLink (.def BG element "positionlink", src/stage.go:341-353,
+	// 1654-1664, 1749-1756 @ 54d4148a): its start is counted from that one's,
+	// it scrolls by that one's delta, moves by that one's velocity unless it
+	// writes its own, and takes that one's sine too. The fields here stay as
+	// written; ResolveBGCtrlState, PlaceBGElement(s) and ResolvedZOffset apply
+	// the link. DeltaX and DeltaY are then not used.
+	PositionLink bool `json:"positionLink"`
 	// DeltaX and DeltaY are the scroll ratio applied per unit of camera
 	// movement: 1,1 scrolls at the same speed as the camera, values below
 	// 1 scroll slower to simulate distance (a parallax "delta"). Values
@@ -171,6 +180,11 @@ type BGElement struct {
 	// stage.go:471-472). nil when absent or given fewer than four values, which
 	// Ikemen GO ignores: the element is then not clipped.
 	Window *[4]int `json:"window"`
+	// MaskWindow is the same rectangle as Window with x counted from the middle
+	// of the view and x2 and y2 left out (.def BG element "maskwindow", src/
+	// stage.go:473-476, 703-716 @ 54d4148a). It takes the place of Window when
+	// both are written; nil when absent or given fewer than four values.
+	MaskWindow *[4]int `json:"maskWindow"`
 	// WindowDeltaX and WindowDeltaY move the window with the camera (.def BG
 	// element "windowdelta", stage.go:477); 0 when absent.
 	WindowDeltaX float64 `json:"windowDeltaX"`

@@ -43,7 +43,7 @@ func TestBGElement_ZeroValue_AllFieldsZero(t *testing.T) {
 		t.Errorf("expected zero-value BGElement to have LayerNo 0, got %d", e.LayerNo)
 	}
 	if e.StartX != 0 || e.StartY != 0 {
-		t.Errorf("expected zero-value BGElement to have StartX=0, StartY=0, got %d,%d", e.StartX, e.StartY)
+		t.Errorf("expected zero-value BGElement to have StartX=0, StartY=0, got %v,%v", e.StartX, e.StartY)
 	}
 	if e.DeltaX != 0 || e.DeltaY != 0 {
 		t.Errorf("expected zero-value BGElement to have DeltaX=0, DeltaY=0, got %v,%v", e.DeltaX, e.DeltaY)
@@ -79,7 +79,7 @@ func TestBGElement_NormalType_WithValues_PreservesAssignedFieldValues(t *testing
 		t.Errorf("expected Sprite {10,0}, got %+v", e.Sprite)
 	}
 	if e.StartX != -100 || e.StartY != 20 {
-		t.Errorf("expected Start (-100,20), got (%d,%d)", e.StartX, e.StartY)
+		t.Errorf("expected Start (-100,20), got (%v,%v)", e.StartX, e.StartY)
 	}
 	if e.DeltaX != 1 || e.DeltaY != 1 {
 		t.Errorf("expected Delta (1,1), got (%v,%v)", e.DeltaX, e.DeltaY)

@@ -62,10 +62,8 @@ type StageBoundaries struct {
 // its own type rather than folded into StageBoundaries for that reason,
 // even though both are sourced from the same [PlayerInfo] section.
 //
-// A stage with no z-axis players configured (a 2D stage, or a 3D stage that
-// leaves a player at the engine default) leaves the corresponding field at
-// its zero value, matching Ikemen GO's own behavior when a "pNstartz" key
-// is omitted.
+// Parse gives the depth in effect: 0 for players 1 and 2 without a key, and
+// theirs for the others of their side, when the file has a [PlayerInfo] section.
 type PlayerStartZ struct {
 	P1 int `json:"p1"`
 	P2 int `json:"p2"`
@@ -75,6 +73,21 @@ type PlayerStartZ struct {
 	P6 int `json:"p6"`
 	P7 int `json:"p7"`
 	P8 int `json:"p8"`
+}
+
+// fields lists the eight fields, player 1 first.
+func (p *PlayerStartZ) fields() [8]*int {
+	return [8]*int{&p.P1, &p.P2, &p.P3, &p.P4, &p.P5, &p.P6, &p.P7, &p.P8}
+}
+
+// defaultOf is the depth player i (from 0) starts at without a key: 0 for
+// players 1 and 2, theirs for the others of their side (src/stage.go:1350-1356
+// @ 54d4148a).
+func (p PlayerStartZ) defaultOf(i int) int {
+	if i < 2 {
+		return 0
+	}
+	return *p.fields()[i%2]
 }
 
 // PlayerStart is one fighter's start of a round, in the stage's localcoord

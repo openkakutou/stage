@@ -178,7 +178,8 @@ var numericKeys = map[string]bool{
 	"depthtoscreen": true, "topz": true, "botz": true, "topscale": true, "botscale": true,
 	"id": true, "spriteno": true, "actionno": true, "layerno": true, "start": true,
 	"delta": true, "tile": true, "tilespacing": true, "scalestart": true, "scaledelta": true,
-	"yscalestart": true, "yscaledelta": true, "alpha": true, "mask": true, "window": true, "windowdelta": true,
+	"yscalestart": true, "yscaledelta": true, "alpha": true, "mask": true, "window": true, "maskwindow": true, "windowdelta": true, "positionlink": true,
+	"bgclearcolor": true, "debugbg": true,
 	"looptime": true, "time": true, "ctrlid": true, "value": true, "x": true, "y": true,
 }
 

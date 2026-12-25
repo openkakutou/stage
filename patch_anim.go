@@ -123,7 +123,8 @@ func classifyBlockLines(lines []string) []blockLine {
 		case strings.HasPrefix(strings.ToLower(code), "loopstart"):
 			bl.loop = true
 		case startsAsFrameLine(code):
-			if _, err := parseBGAnimFrameLine(code); err == nil {
+			_, read := parseBGAnimFrameLine(code)
+			if read {
 				bl.frame = frames
 				frames++
 			}

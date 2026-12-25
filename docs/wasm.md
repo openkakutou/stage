@@ -20,7 +20,7 @@ never touch it.
 
 ## JS API
 
-The module registers a single global on `js.Global()` with thirteen functions.
+The module registers a single global on `js.Global()` with eighteen functions.
 
 Every function returns its own documented shape and never throws: an internal
 panic is recovered at this boundary and comes back as that shape's `error`,
@@ -38,14 +38,19 @@ globalThis.OpenKakutouStage.load(defBytes)
 - **Arguments**: one `Uint8Array` — the raw bytes of a stage's `.def`
   file, already fetched or selected by the caller. The module never
   touches a filesystem itself; the caller supplies the buffer directly.
-- **Return value**: always a plain object `{ stage, error }`, exactly one
-  field non-`null`:
+- **Return value**: always a plain object `{ stage, hasBGDef, versions, error }`.
+  On a success `error` is `null`; on a failure every other field is:
   - `stage` — a JSON string of the loaded `Stage` (see
     [docs/data-model.md](data-model.md) for the Go shape; every field uses
     an explicit `json:"..."` tag).
-  - `error` — a descriptive, line-numbered message naming what failed to
-    parse, or the reason the call itself was malformed (e.g. a wrong
-    argument count).
+  - `hasBGDef` — whether the file has a `[BGDef]` section, which tells a stage
+    from any other `.def` (`stage.HasBGDef`).
+  - `versions` — `{ mugen: [1, 1], ikemen: [1, 0, 0] }`, the numbers of
+    `[Info]` `mugenversion` and `ikemenversion` as Ikemen GO reads them
+    (`stage.Stage`'s `Versions`); `[0, 5]` and `[0, 0, 0]` when absent.
+  - `error` — the reason the call itself was malformed (e.g. a wrong argument
+    count). A text Ikemen GO would skip parts of is no error: the parts are
+    skipped.
 - The function never throws (see the top of this section).
 
 #### Example
@@ -57,6 +62,20 @@ if (result.error) {
 }
 const stage = JSON.parse(result.stage);
 ```
+
+### The lines of the `.def`
+
+```js
+globalThis.OpenKakutouStage.sectionSources(defBytes)
+```
+
+Returns `{ sections, error }`: `sections` is a JSON string, one `{ kind, name,
+index, firstLine, lastLine, keys: [{ key, line }] }` per section `load` reads, in
+file order. `kind` is `named`, `element`, `ctrldef`, `ctrl` or `action`, and
+`index` the place in `stage.elements`, in `stage.bgCtrlDefs`, among all the
+controllers, or the action's number. Lines count from 1. Never throws. See
+[docs/api.md](api.md#instead-of-a-second-reading-of-the-def) for what else an
+application takes here rather than from the text.
 
 ### Saving an edited stage
 
@@ -74,10 +93,10 @@ globalThis.OpenKakutouStage.save(originalDefBytes, editedStageJSON)
   - `bytes` — a `Uint8Array` of the serialized `.def` file. Byte-exact to
     `originalDefBytes` when the model describes no real change (down to
     treating an empty `elements` list the same whether it arrived as
-    `null` or `[]`); freshly generated, valid, re-loadable text otherwise,
-    which does not preserve the original's comments/ordering.
-  - `error` — a descriptive message: a malformed original, malformed
-    JSON, or a wrong argument count.
+    `null` or `[]`); otherwise the original with the lines of the edited keys
+    changed and every other line kept.
+  - `error` — a descriptive message: an edit the format cannot carry,
+    malformed JSON, or a wrong argument count.
 - Same never-throws, never-broken-after-an-error guarantee as `load`.
 
 See [docs/api.md](api.md#serializedef) for the underlying

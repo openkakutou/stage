@@ -100,10 +100,15 @@ assert(noMusicResult.error === null, `no-[Music]-section load reports no error (
 const noMusicStage = JSON.parse(noMusicResult.stage ?? "null");
 assert(noMusicStage?.musicFile === "", `no-[Music]-section load has empty musicFile (got: ${JSON.stringify(noMusicStage?.musicFile)})`);
 
-// --- load: error path — malformed .def bytes, must not throw ---
-const errResult = globalThis.OpenKakutouStage.load(new TextEncoder().encode("[BGDef\nspr = x\n"));
-assert(errResult.stage === null, "malformed .def: stage is null");
-assert(typeof errResult.error === "string" && errResult.error.length > 0, `malformed .def: error is a non-empty string (got: ${errResult.error})`);
+// --- load: a header that does not close is skipped with its lines, as Ikemen GO does ---
+const brokenResult = globalThis.OpenKakutouStage.load(new TextEncoder().encode("[BGDef\nspr = x\n[Info]\nname = a\n"));
+assert(brokenResult.error === null && JSON.parse(brokenResult.stage).name === "a", "broken header: the rest of the file is read");
+assert(JSON.parse(brokenResult.stage).bgDef.spriteFile === "" && brokenResult.hasBGDef === false, "broken header: its lines are not");
+
+// --- load: error path — not bytes, must not throw ---
+const errResult = globalThis.OpenKakutouStage.load(undefined);
+assert(errResult.stage === null, "not bytes: stage is null");
+assert(typeof errResult.error === "string" && errResult.error.length > 0, `not bytes: error is a non-empty string (got: ${errResult.error})`);
 
 // --- load: wrong argument count, must not crash the module ---
 const argCountResult = globalThis.OpenKakutouStage.load();
@@ -136,6 +141,24 @@ const newStage = { bgDef: { spriteFile: "new.sff", localCoordWidth: 320, localCo
 const saveNewResult = globalThis.OpenKakutouStage.save(new Uint8Array(0), JSON.stringify(newStage));
 assert(saveNewResult.error === null, `save (new stage) reports no error (got: ${saveNewResult.error})`);
 assert(new TextDecoder().decode(saveNewResult.bytes).includes("new.sff"), "save (new stage) output contains the new spriteFile");
+
+// --- what a page needs of a .def besides the drawn stage ---
+const infoDefBytes = new TextEncoder().encode('\uFEFF[Info]\nname = "a"\ndisplayname = "Shown"\nmugenversion = 1.1\n[Broken\nname = "no"\n[BGdef]\nbgclearcolor = 1, 2, 300\ndebugbg = 1\n[BG a]\ntype = normal\nstart = 0.5, 3\n[BG b]\ntype = normal\npositionlink = 1\n');
+const infoResult = globalThis.OpenKakutouStage.load(infoDefBytes);
+const infoStage = JSON.parse(infoResult.stage);
+assert(infoResult.hasBGDef === true && isDeepStrictEqual(infoResult.versions, { mugen: [1, 1], ikemen: [0, 0, 0] }), "load tells a stage by its [BGDef] and reads the versions");
+assert(infoStage.displayName === "Shown" && infoStage.mugenVersion === "1.1" && infoStage.ikemenVersion === "", "stage holds displayname and the versions as written");
+assert(isDeepStrictEqual(infoStage.bgDef.clearColor, { r: 1, g: 2, b: 44 }) && infoStage.bgDef.debugBG === true, "stage holds bgclearcolor and debugbg");
+assert(infoStage.elements[0].startX === 0.5 && infoStage.elements[1].positionLink === true, "a fractional start and positionlink are kept");
+infoStage.bgDef.clearColor.r = 9;
+const infoSaved = globalThis.OpenKakutouStage.save(infoDefBytes, JSON.stringify(infoStage)).bytes;
+const infoExpected = new TextDecoder("utf-8", { ignoreBOM: true }).decode(infoDefBytes).replace("bgclearcolor = 1,", "bgclearcolor = 9,");
+assert(new TextDecoder("utf-8", { ignoreBOM: true }).decode(infoSaved) === infoExpected, "an edited colour changes its line only, the byte order mark and the broken header kept");
+const notAStage = globalThis.OpenKakutouStage.load(new TextEncoder().encode("[Info]\nname = a\n[Files]\ncns = a.cns\n"));
+assert(notAStage.error === null && notAStage.hasBGDef === false, "a .def without [BGDef] is told from a stage");
+const sources = globalThis.OpenKakutouStage.sectionSources(infoDefBytes);
+assert(sources.error === null && isDeepStrictEqual(JSON.parse(sources.sections)[1], { kind: "named", name: "bgdef", index: 0, firstLine: 7, lastLine: 9, keys: [{ key: "bgclearcolor", line: 8 }, { key: "debugbg", line: 9 }] }), `sectionSources gives the lines of [BGdef] (got: ${sources.sections})`);
+assert(globalThis.OpenKakutouStage.sectionSources().sections === null, "sectionSources without an argument reports an error");
 
 // --- a model stage: ground line, defaults in effect, and an edit that adds no absent key ---
 const modelDefBytes = new TextEncoder().encode("[StageInfo]\nzoffset = 7\n[BGdef]\nmodel = s.glb\n[Model]\noffset = 0,-0.15,-0.7\n");

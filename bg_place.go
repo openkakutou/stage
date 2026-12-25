@@ -11,10 +11,8 @@ import "math"
 // ResolveBGBlend's blend.
 //
 // shortcut: no frame offset or flip of an action (BGAnimFrame keeps neither),
-// roundpos, positionlink, autoresizeparallax, xbottomzoomdelta,
-// zoomscaledelta, xshear, angle or maskwindow (no stage of the quick-versus
-// collection writes them; roundpos is only set by a stage of an old MUGEN
-// version), no shake, no negative tile step, no 3D model. The time an anim
+// autoresizeparallax, xbottomzoomdelta, zoomscaledelta, xshear or angle (no
+// stage of the quick-versus collection writes them), no shake, no negative tile step, no 3D model. The time an anim
 // controller restarts an action at is not known: the caller counts it.
 
 // BGCamera is Ikemen GO's camera at one tick, in the view's pixels: X is Pos[0]
@@ -209,7 +207,8 @@ func PlaceBGElement(s *Stage, index int, state BGLayerState, sprite BGSprite, ca
 		return
 	}
 	frame := newBGFrame(s, cam, view)
-	frame.place(&s.Elements[index], state, sprite, out)
+	el := linkedElement(s.Elements, index)
+	frame.place(&el, state, sprite, out)
 }
 
 // PlaceBGElements places every element of s for one camera and tick: states
@@ -229,7 +228,12 @@ func PlaceBGElements(s *Stage, states []BGLayerState, sprites []BGSprite, cam BG
 			out[i] = BGPlacement{}
 			continue
 		}
-		frame.place(&s.Elements[i], states[i], sprites[i], &out[i])
+		el := &s.Elements[i]
+		if el.PositionLink {
+			linked := linkedElement(s.Elements, i)
+			el = &linked
+		}
+		frame.place(el, states[i], sprites[i], &out[i])
 		if !out[i].finite() {
 			// A number past what a float holds (a delta of 1e308 times a
 			// camera): nothing a caller could draw, and not a value JSON can carry.
@@ -339,8 +343,8 @@ func (f *bgFrame) quad(el *BGElement, state BGLayerState, sprite BGSprite, zoomX
 		scrollX, scrollY = math.Floor(scrollX), math.Floor(scrollY)
 		f = f.floored()
 	}
-	x := (float64(el.StartX) + xOffset - scrollX*el.DeltaX + state.OffsetX) * f.artScale
-	y := (float64(el.StartY) - scrollY*el.DeltaY + state.OffsetY) * f.artScale
+	x := (el.StartX + xOffset - scrollX*el.DeltaX + state.OffsetX) * f.artScale
+	y := (el.StartY - scrollY*el.DeltaY + state.OffsetY) * f.artScale
 
 	// A positive boundhigh moves the reference of yscaledelta (stage.go:653-667).
 	positiveBoundHigh := 0.0
@@ -504,25 +508,37 @@ func capCopies(first, count int) (int, int) {
 // anything of it is on the view.
 func (f *bgFrame) clip(el *BGElement, zoomDelta [2]float64, scaleX, scaleY float64, out *BGPlacement) bool {
 	out.ClipX, out.ClipY, out.ClipW, out.ClipH = 0, 0, f.view.Width, f.view.Height
-	if el.Window == nil {
+	window := el.Window
+	masked := el.MaskWindow != nil
+	if masked {
+		window = el.MaskWindow
+	}
+	if window == nil {
 		return true
 	}
-	x1, x2 := sortedPair(el.Window[0], el.Window[2])
-	y1, y2 := sortedPair(el.Window[1], el.Window[3])
+	x1, x2 := sortedPair(window[0], window[2])
+	y1, y2 := sortedPair(window[1], window[3])
+	if !masked {
+		// The far corner is part of a "window", not of a "maskwindow".
+		x2++
+		y2++
+	}
 	localX := f.localScale * f.stageScaleX
 	windowScaleX := math.Max(0, f.zoom+(1-f.zoom)*(1-math.Max(0, zoomDelta[0]))) * f.artScale * localX
 	windowScaleY := math.Max(0, f.zoom+(1-f.zoom)*(1-math.Max(0, zoomDelta[1]))) * f.artScale * f.localScale * f.stageScaleY
 
 	winX := float64(x1) - f.posX/f.stageScaleX*el.WindowDeltaX + f.view.Width/2/scaleX
-	winX -= f.view.Width / 2 / localX
+	if !masked {
+		winX -= f.view.Width / 2 / localX
+	}
 	winX *= windowScaleX
 	winY := float64(y1) - f.posY/f.zoom/f.stageScaleY*el.WindowDeltaY
 	winY += f.ground/scaleY - f.ground/f.localScale/f.stageScaleY
 	winY -= f.aspectCorrection / scaleY
 	winY -= (f.zoomAnchorCorrection / scaleY) * zoomDelta[1]
 	winY *= windowScaleY
-	winW := float64(max(0, x2-x1+1)) * windowScaleX
-	winH := float64(max(0, y2-y1+1)) * windowScaleY
+	winW := float64(x2-x1) * windowScaleX
+	winH := float64(y2-y1) * windowScaleY
 
 	left := math.Max(winX, 0)
 	top := math.Max(winY, 0)

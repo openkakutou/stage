@@ -96,17 +96,74 @@ func TestParse_NoBGCtrl_LeavesBGCtrlDefsNil(t *testing.T) {
 	}
 }
 
-func TestParse_BGCtrlBeforeAnyBGCtrlDef_IsIgnored(t *testing.T) {
+// The real stage MKIII_The_Pit has one: Ikemen GO runs it on the ids it names
+// (src/stage.go:1682-1712 @ 54d4148a).
+func TestParse_BGCtrlBeforeAnyBGCtrlDef_IsAGroupWithoutHeader(t *testing.T) {
 	src := "[BGCtrl 1]\ntype = Visible\ntime = notanumber\n[BG floor]\ntype = normal\n"
 	s, err := Parse(strings.NewReader(src))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if s.BGCtrlDefs != nil {
-		t.Errorf("expected nil, got %+v", s.BGCtrlDefs)
+	want := []BGCtrlDef{{NoHeader: true, Controllers: []BGCtrl{{Type: "visible"}}}}
+	if !reflect.DeepEqual(s.BGCtrlDefs, want) {
+		t.Errorf("got %+v, want %+v", s.BGCtrlDefs, want)
 	}
 	if len(s.Elements) != 1 {
 		t.Errorf("BG element lost: %+v", s.Elements)
+	}
+}
+
+func TestResolveBGCtrlState_ControllerWithoutGroup_MovesTheIdsItNamesOnly(t *testing.T) {
+	elements := "[BG a]\ntype = normal\nid = 1\n[BG b]\ntype = normal\n"
+	named := mustParseString(t, "[BGCtrl 1]\ntype = PosSet\ny = -9\nctrlID = 1\n"+elements)
+	states := ResolveBGCtrlState(named, 0)
+	if states[0].OffsetY != -9 || states[1].OffsetY != 0 {
+		t.Errorf("offsets %v, %v; want -9, 0", states[0].OffsetY, states[1].OffsetY)
+	}
+	unnamed := mustParseString(t, "[BGCtrl 1]\ntype = PosSet\ny = -9\n"+elements)
+	states = ResolveBGCtrlState(unnamed, 0)
+	if states[0].OffsetY != 0 || states[1].OffsetY != 0 {
+		t.Errorf("without ids: offsets %v, %v; want none", states[0].OffsetY, states[1].OffsetY)
+	}
+}
+
+func TestSerializeDef_ControllerWithoutGroup_IsEditedAddedToAndRemovedInPlace(t *testing.T) {
+	src := "[Info]\nname = \"x\"\n\n; first\n[BGCtrl 1]\ntype = PosSet\ny = -9 ; up\nctrlID = 1\n\n[BGCtrlDef g]\n[BGCtrl 1]\ntype = visible\nvalue = 1\n"
+	s := mustParseString(t, src)
+	s.BGCtrlDefs[0].Controllers[0].Params[0].Value = "-8"
+	out, err := SerializeDef([]byte(src), s)
+	want := strings.Replace(src, "y = -9 ; up", "y = -8 ; up", 1)
+	if err != nil || string(out) != want {
+		t.Errorf("edited: %q, %v; want %q", out, err, want)
+	}
+
+	s = mustParseString(t, src)
+	s.BGCtrlDefs[0].Controllers = append(s.BGCtrlDefs[0].Controllers, BGCtrl{Type: "null", CtrlIDs: []int{1}})
+	out, err = SerializeDef([]byte(src), s)
+	want = strings.Replace(src, "[BGCtrlDef g]", "[BGCtrl 2]\ntype = null\nctrlID = 1\n\n[BGCtrlDef g]", 1)
+	if err != nil || string(out) != want {
+		t.Errorf("added: %q, %v; want %q", out, err, want)
+	}
+
+	s = mustParseString(t, src)
+	s.BGCtrlDefs[0].Controllers = nil
+	out, err = SerializeDef([]byte(src), s)
+	want = strings.Replace(src, "; first\n[BGCtrl 1]\ntype = PosSet\ny = -9 ; up\nctrlID = 1\n\n", "", 1)
+	if err != nil || string(out) != want {
+		t.Errorf("removed: %q, %v; want %q", out, err, want)
+	}
+}
+
+func TestSerialize_ControllerWithoutGroup_ReadsBack(t *testing.T) {
+	s := mustParseString(t, "[BGCtrl 1]\ntype = null\nctrlID = 1\n[BGCtrlDef g]\n[BGCtrl 1]\ntype = null\n")
+	var out strings.Builder
+	err := Serialize(&out, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := mustParseString(t, out.String())
+	if !reflect.DeepEqual(again.BGCtrlDefs, s.BGCtrlDefs) {
+		t.Errorf("read back %+v, want %+v", again.BGCtrlDefs, s.BGCtrlDefs)
 	}
 }
 
@@ -146,13 +203,14 @@ func TestParse_BGCtrl_TimeList_KeptRawInParams_StageStillParses(t *testing.T) {
 	}
 }
 
+// A tab does not end the name of a controller's header (src/common.go:870-880,
+// src/stage.go:1684-1688 @ 54d4148a), so the second group is not one.
 func TestParse_BGCtrlDef_NamelessAndTabSeparatedHeaders(t *testing.T) {
 	s, err := Parse(strings.NewReader("[BGCtrlDef]\nlooptime = 3\n[BGCtrlDef\tTabbed]\nlooptime = 5\n[BGCtrl\t7]\ntype = visible\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.BGCtrlDefs) != 2 || s.BGCtrlDefs[0].Name != "" || s.BGCtrlDefs[0].LoopTime != 3 ||
-		s.BGCtrlDefs[1].Name != "Tabbed" || s.BGCtrlDefs[1].LoopTime != 5 || len(s.BGCtrlDefs[1].Controllers) != 1 {
+	if len(s.BGCtrlDefs) != 1 || s.BGCtrlDefs[0].Name != "" || s.BGCtrlDefs[0].LoopTime != 3 || len(s.BGCtrlDefs[0].Controllers) != 0 {
 		t.Errorf("got %+v", s.BGCtrlDefs)
 	}
 }

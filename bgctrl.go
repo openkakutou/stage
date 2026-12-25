@@ -10,6 +10,12 @@ import (
 // its "[BGCtrl <n>]" blocks. Names are reused in real files, so a controller
 // belongs to the group that precedes it by position, never by name.
 type BGCtrlDef struct {
+	// NoHeader is true for the controllers a file writes before its first
+	// "[BGCtrlDef]", which can only be the first group: they have no name, no
+	// looptime and no ids of a group, so one without its own CtrlIDs targets no
+	// element, where a group without ids targets them all (src/stage.go:
+	// 1682-1712 @ 54d4148a).
+	NoHeader bool `json:"noHeader,omitempty"`
 	// Name is the text after "BGCtrlDef" in the section header (may be empty).
 	Name string `json:"name"`
 	// CtrlIDs is the group's "ctrlID" key, a comma-separated list of the
@@ -50,32 +56,6 @@ type BGCtrlParam struct {
 	Key string `json:"key"`
 	// Value is the raw value text, unquoted, not interpreted.
 	Value string `json:"value"`
-}
-
-// Section kinds returned by bgCtrlHeader.
-const (
-	sectionBGCtrlDef = "bgctrldef"
-	sectionBGCtrl    = "bgctrl"
-)
-
-// bgCtrlHeader reports whether raw (a section header's trimmed inner text)
-// opens a controller group or a controller of the background called
-// background (lower case): "<background>CtrlDef" or "<background>Ctrl",
-// case-insensitively. It returns the section kind (sectionBGCtrlDef or
-// sectionBGCtrl) and the optional trailing name.
-func bgCtrlHeader(raw, background string) (kind, name string, ok bool) {
-	word := raw
-	rest := ""
-	if i := strings.IndexAny(raw, " \t"); i != -1 {
-		word, rest = raw[:i], strings.TrimSpace(raw[i+1:])
-	}
-	switch strings.ToLower(word) {
-	case background + "ctrldef":
-		return sectionBGCtrlDef, rest, true
-	case background + "ctrl":
-		return sectionBGCtrl, rest, true
-	}
-	return "", "", false
 }
 
 // parseCtrlIDs reads a "ctrlID" value as Ikemen GO's readI32CsvForStage

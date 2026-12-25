@@ -259,7 +259,7 @@ func TestParse_ActionFrameBlend_KeepsTheSeventhField(t *testing.T) {
 }
 
 func TestSerialize_BlendKeys_RoundTripAndStayAbsent(t *testing.T) {
-	src := "[BG a]\ntype = normal\nspriteno = 0,0\ntrans = add1\nalpha = 128,64\nmask = 1\n\n" +
+	src := "[Info]\nmugenversion = 1.1\n\n[BG a]\ntype = normal\nspriteno = 0,0\ntrans = add1\nalpha = 128,64\nmask = 1\n\n" +
 		"[BG b]\ntype = normal\nspriteno = 0,1\n\n" +
 		"[BG c]\ntype = anim\nactionno = 2\n\n[Begin Action 2]\n0,0, 0,0, 4, , a1\n"
 	s := mustParseString(t, src)

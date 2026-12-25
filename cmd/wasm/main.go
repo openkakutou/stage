@@ -44,6 +44,7 @@ func main() {
 	globalName := "OpenKakutouStage"
 	js.Global().Set(globalName, js.ValueOf(map[string]any{
 		"load":                   exported("load", func(err error) any { return loadResult(nil, err) }, load),
+		"sectionSources":         exported("sectionSources", func(err error) any { return sectionSourcesResult(nil, err) }, sectionSources),
 		"save":                   exported("save", func(err error) any { return saveResult(nil, err) }, save),
 		"resolveAnimationFrames": exported("resolveAnimationFrames", func(err error) any { return resolveAnimationFramesResult(nil, err) }, resolveAnimationFrames),
 		"resolveSprites":         exported("resolveSprites", func(err error) any { return []any{resolveSpritesResult(nil, 0, 0, err)} }, resolveSprites),
@@ -81,9 +82,11 @@ func exported(name string, failure func(error) any, call func(this js.Value, arg
 // load is OpenKakutouStage.load(defBytes) as seen from JS: defBytes is a
 // Uint8Array (or any JS value js.CopyBytesToGo accepts) holding a stage
 // .def file's raw bytes. It always returns a JS object shaped
-// { stage: string|null, error: string|null } — exactly one of the two
-// fields is non-null — never throws and never lets an internal panic
-// escape to the JS caller.
+// { stage: string|null, hasBGDef: boolean|null, versions: object|null,
+// error: string|null }: error alone is non-null on a failure, and is null
+// otherwise. hasBGDef is stage.HasBGDef, and versions is
+// { mugen: [1, 1], ikemen: [1, 0, 0] }, stage.Stage's Versions. It never throws
+// and never lets an internal panic escape to the JS caller.
 func load(this js.Value, args []js.Value) any {
 	if len(args) != 1 {
 		return loadResult(nil, fmt.Errorf("OpenKakutouStage.load: expected 1 argument (defBytes), got %d", len(args)))
@@ -104,7 +107,39 @@ func load(this js.Value, args []js.Value) any {
 		return loadResult(nil, fmt.Errorf("OpenKakutouStage.load: encoding result as JSON: %w", err))
 	}
 
-	return loadResult(data, nil)
+	result := loadResult(data, nil)
+	mugen, ikemen := s.Versions()
+	result["hasBGDef"] = stage.HasBGDef(defBytes)
+	result["versions"] = map[string]any{
+		"mugen":  []any{mugen[0], mugen[1]},
+		"ikemen": []any{ikemen[0], ikemen[1], ikemen[2]},
+	}
+	return result
+}
+
+// sectionSources is OpenKakutouStage.sectionSources(defBytes) as seen from JS:
+// stage.SectionSources of a .def file's raw bytes. It returns { sections, error },
+// sections a JSON string of the list. Never throws.
+func sectionSources(this js.Value, args []js.Value) any {
+	if len(args) != 1 {
+		return sectionSourcesResult(nil, fmt.Errorf("OpenKakutouStage.sectionSources: expected 1 argument (defBytes), got %d", len(args)))
+	}
+	defBytes, err := bytesFromJS(args[0])
+	if err != nil {
+		return sectionSourcesResult(nil, fmt.Errorf("OpenKakutouStage.sectionSources: defBytes: %w", err))
+	}
+	data, err := json.Marshal(stage.SectionSources(defBytes))
+	if err != nil {
+		return sectionSourcesResult(nil, fmt.Errorf("OpenKakutouStage.sectionSources: encoding result as JSON: %w", err))
+	}
+	return sectionSourcesResult(data, nil)
+}
+
+func sectionSourcesResult(sectionsJSON []byte, err error) map[string]any {
+	if err != nil {
+		return map[string]any{"sections": nil, "error": err.Error()}
+	}
+	return map[string]any{"sections": string(sectionsJSON), "error": nil}
 }
 
 // bytesFromJS copies a JS Uint8Array-like value into a Go []byte via
@@ -124,11 +159,11 @@ func bytesFromJS(v js.Value) (b []byte, err error) {
 	return buf, nil
 }
 
-// loadResult builds load's { stage, error } JS return shape. Exactly one
-// field is ever non-null.
+// loadResult builds load's JS return shape, with what load adds to it on a
+// success left null.
 func loadResult(stageJSON []byte, err error) map[string]any {
 	if err != nil {
-		return map[string]any{"stage": nil, "error": err.Error()}
+		return map[string]any{"stage": nil, "hasBGDef": nil, "versions": nil, "error": err.Error()}
 	}
 	return map[string]any{"stage": string(stageJSON), "error": nil}
 }

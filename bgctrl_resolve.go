@@ -84,7 +84,8 @@ func ResolveBGCtrlState(s Stage, tick int) []BGLayerState {
 //
 // shortcut: an anim controller whose action the stage does not declare still
 // restarts the animation here, where Ikemen GO changes nothing (changeAnim,
-// stage.go:536-541); positionlink is not modelled either. Upgrade if a real
+// stage.go:536-541), and a controller's own positionlink, which moves the whole
+// stage, is not read. Upgrade if a real
 // stage needs either.
 //
 // A simulation costs one pass over the controllers and the elements per tick
@@ -96,7 +97,11 @@ type BGCtrlSimulation struct {
 	elements []bgElementRun
 	scratch  []bgElementRun
 	names    []string
-	tick     int
+	// links holds the element each one follows (BGElement.PositionLink), -1 for
+	// none.
+	links []int
+	hires bool
+	tick  int
 }
 
 // bgElementRun is what the controllers and the movement change in one
@@ -126,10 +131,11 @@ type bgCtrlRun struct {
 // NewBGCtrlSimulation prepares the simulation of s, at tick 0. It keeps no
 // reference to s.
 func NewBGCtrlSimulation(s Stage) *BGCtrlSimulation {
-	sim := &BGCtrlSimulation{names: make([]string, len(s.Elements))}
+	sim := &BGCtrlSimulation{names: make([]string, len(s.Elements)), hires: s.BGdef.Hires}
 	for i, el := range s.Elements {
 		sim.names[i] = el.Name
-		sim.initial = append(sim.initial, newElementRun(el))
+		sim.links = append(sim.links, linkOf(s.Elements, i))
+		sim.initial = append(sim.initial, newElementRun(linkedElement(s.Elements, i)))
 	}
 	for _, g := range s.BGCtrlDefs {
 		for _, c := range g.Controllers {
@@ -172,8 +178,23 @@ func (sim *BGCtrlSimulation) StateInto(out []BGLayerState, tick int) []BGLayerSt
 	out = out[:len(sim.scratch)]
 	for i := range sim.scratch {
 		out[i] = sim.scratch[i].state(sim.names[i])
+		if sim.links[i] >= 0 {
+			sim.followSine(&out[i], &sim.scratch[sim.links[i]])
+		}
 	}
 	return out
+}
+
+// followSine adds to a linked element's offset the sine of the element it
+// follows, halved for a hires stage (src/stage.go:2080-2095 @ 54d4148a). What
+// the controllers move the followed element by does not carry over.
+func (sim *BGCtrlSimulation) followSine(state *BGLayerState, followed *bgElementRun) {
+	scale := 1.0
+	if sim.hires {
+		scale = 0.5
+	}
+	state.OffsetX = finite(state.OffsetX + followed.sine(axisX)*scale)
+	state.OffsetY = finite(state.OffsetY + followed.sine(axisY)*scale)
 }
 
 // step runs one tick: the controllers, then the movement of every element.
@@ -300,13 +321,17 @@ func (e *bgElementRun) move() {
 	}
 }
 
+// sine is the sine movement of the element on one axis, 0 without one.
+func (e *bgElementRun) sine(axis int) float64 {
+	if e.sineLoop[axis] <= 0 {
+		return 0
+	}
+	return e.radius[axis] * math.Sin(2*math.Pi*float64(e.sineTime[axis])/float64(e.sineLoop[axis]))
+}
+
 // offset is the position plus the sine, on one axis.
 func (e *bgElementRun) offset(axis int) float64 {
-	sine := 0.0
-	if e.sineLoop[axis] > 0 {
-		sine = e.radius[axis] * math.Sin(2*math.Pi*float64(e.sineTime[axis])/float64(e.sineLoop[axis]))
-	}
-	return finite(e.pos[axis] + sine)
+	return finite(e.pos[axis] + e.sine(axis))
 }
 
 // state is the element's BGLayerState.
@@ -338,10 +363,15 @@ func finite(v float64) float64 {
 // element; otherwise only the elements whose ID is in the list. Negative ids
 // match nothing (getBg), and an element without an "id" has ID 0, so an
 // explicit 0 targets those elements (this replaces decision 012's "0 = all").
+// A controller before any "[BGCtrlDef]" has no group to take ids from: without
+// its own it targets nothing.
 func ctrlTargets(g BGCtrlDef, c BGCtrl, elemID int) bool {
 	ids := c.CtrlIDs
 	if len(ids) == 0 {
 		ids = g.CtrlIDs
+	}
+	if len(ids) == 0 && g.NoHeader {
+		return false
 	}
 	if len(ids) == 0 || (len(ids) == 1 && ids[0] == -1) {
 		return true

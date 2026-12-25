@@ -39,11 +39,10 @@ import (
 // Parse could not produce (Hires false with XScaleWritten true), or holds a
 // value the format cannot carry (a ';' in a name). Document is unchanged:
 // mutating Document.Stage still has no effect on Document.Serialize.
-//
-// A malformed original returns a descriptive error (from ParseDocument).
 func SerializeDef(original []byte, s Stage) ([]byte, error) {
 	edited := s
 	normalizeStageForJSON(&edited)
+	edited.BGCtrlDefs = withoutEmptyHeaderless(edited.BGCtrlDefs)
 
 	if len(original) > 0 {
 		doc, err := ParseDocument(bytes.NewReader(original))
@@ -70,6 +69,15 @@ func SerializeDef(original []byte, s Stage) ([]byte, error) {
 		return nil, fmt.Errorf("stage: serializing edited stage definition: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+// withoutEmptyHeaderless is defs without a first group that has neither a header
+// nor a controller left: nothing in a file says it.
+func withoutEmptyHeaderless(defs []BGCtrlDef) []BGCtrlDef {
+	if len(defs) > 0 && defs[0].NoHeader && len(defs[0].Controllers) == 0 {
+		return defs[1:]
+	}
+	return defs
 }
 
 // normalizeStageForJSON returns a deep copy of s in which every nil slice

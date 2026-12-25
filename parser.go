@@ -1,26 +1,14 @@
 package stage
 
 import (
-	"bufio"
 	"fmt"
 	"io"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/openkakutou/stage/internal/textbom"
 )
-
-// actionHeaderPattern matches a "[Begin Action N]" line and captures the
-// action number -- same shape character/air's own actionHeaderPattern
-// uses, since the underlying file syntax is identical (this repo cannot
-// depend on character, so the pattern is duplicated rather than shared).
-var actionHeaderPattern = regexp.MustCompile(`(?i)^\[\s*begin\s+action\s+(-?\d+)\s*\]`)
-
-// actionHeaderAttemptPattern recognizes any bracket line that starts with
-// the "begin" keyword, whether or not it goes on to match
-// actionHeaderPattern -- used to tell a malformed "[Begin Action N]"
-// header apart from a genuinely unrelated bracket section.
-var actionHeaderAttemptPattern = regexp.MustCompile(`(?i)^\[\s*begin(\s|\]|$)`)
 
 // Parse reads MUGEN/Ikemen GO stage .def text from r and returns the Stage
 // it describes.
@@ -37,13 +25,14 @@ var actionHeaderAttemptPattern = regexp.MustCompile(`(?i)^\[\s*begin(\s|\]|$)`)
 // StageBoundaries), "[Model]" and "[Scaling]"
 // (Ikemen GO's 3D stage extension, see the roadmap's .vibe/decisions/014),
 // one "[BG <name>]" section per background element (matched
-// case-insensitively), and one "[Begin Action N]" section per animated BG
+// case-insensitively; every section is named as Ikemen GO names it, see
+// sectionName, so "[Info ]" is no "[Info]"), and one "[Begin Action N]" section per animated BG
 // element's frame sequence (Stage.Animations, keyed by action number,
 // resolved independently of element order -- see .vibe/decisions/006 and
 // item 009), one "[BGCtrlDef <name>]" section per background controller
 // group plus the "[BGCtrl <n>]" blocks following it (Stage.BGCtrlDefs,
-// matched case-insensitively, read-only; a "[BGCtrl]" before any
-// "[BGCtrlDef]" is ignored), "[Shadow]" and "[Reflection]" (Stage.Shadow and
+// matched case-insensitively; the "[BGCtrl]" blocks before any "[BGCtrlDef]"
+// make a group with NoHeader), "[Shadow]" and "[Reflection]" (Stage.Shadow and
 // Stage.Reflection, with Ikemen GO's defaults whether or not the sections
 // exist). Any other section carries nothing this model represents, so
 // its lines are skipped without validation, the same way def.Parse/
@@ -61,12 +50,14 @@ var actionHeaderAttemptPattern = regexp.MustCompile(`(?i)^\[\s*begin(\s|\]|$)`)
 // letter yields an untyped element (Type ""), reset to its defaults since
 // Ikemen GO reads none of its other keys.
 //
-// An empty input returns a zero-value Stage and a nil error. A malformed
-// section header (missing closing bracket) still returns a descriptive
-// error naming the offending line, as does a reader that fails outright, a
-// frame line with fewer than 5 fields, or a "[Model]" offset or scale that
-// isn't a triple of numbers. Every other number is read as Ikemen GO's Atoi
-// and Atof read it (see atoi and atof), so it never fails the parse.
+// An empty input returns a zero-value Stage and a nil error. Only a reader
+// that fails returns an error: what Ikemen GO does not understand it skips, and
+// so does Parse. A UTF-8 byte order mark at the start is dropped
+// (src/common.go:503-520 @ 54d4148a), a header that does not end with "]" is
+// skipped with its lines (src/common.go:862-881, 1030-1047), and so is a frame
+// line with fewer than 5 fields. A "[Model]" offset or scale stops at its first
+// part that is not a number (src/stage.go:1513-1540). Every other number is
+// read as Ikemen GO's Atoi and Atof read it (see atoi and atof).
 func Parse(r io.Reader) (Stage, error) {
 	return parseBackground(r, stageBackgroundName)
 }
@@ -93,7 +84,11 @@ func ParseBackground(r io.Reader, name string) (Stage, error) {
 
 // parseBackground is Parse for the background called background, lower case.
 func parseBackground(r io.Reader, background string) (Stage, error) {
-	scanner := bufio.NewScanner(r)
+	text, err := textbom.ReadText(r)
+	if err != nil {
+		return Stage{}, fmt.Errorf("stage: reading stage definition source: %w", err)
+	}
+	scanner := textbom.Lines(text)
 
 	var stage Stage
 	// Ikemen GO's newCamera (camera.go:79, 88) and newStage
@@ -115,7 +110,6 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 	// (camera.go:90 @ 54d4148a): depthtoscreen 1, topscale 1, botscale 1.
 	stage.Scaling = DefaultScaling()
 	var startKeys playerStartKeys
-	var mugenVersion, ikemenVersion string
 	var bgdefRoundPos *bool
 	var elements []BGElement
 	var current *BGElement
@@ -124,7 +118,7 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 	// line may follow them); currentSeen records the keys met so far.
 	var currentKeys []bgKeyLine
 	currentSeen := map[string]bool{}
-	var currentSection string
+	section := sectionHeader{kind: kindIgnored}
 	var currentAnimation *BGAnimation
 	var currentActionNumber int
 	var currentCtrlDef *BGCtrlDef
@@ -133,12 +127,9 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 	// [BGCtrl] section, where the first occurrence of a key wins.
 	ctrlKeysSeen := map[string]bool{}
 	bgdefSection := background + "def"
-	// seenSections holds the names of the sections met so far that are not
-	// BG, BGCtrlDef, BGCtrl or action sections, and keysSeen the keys met in
-	// the current one: Ikemen GO reads only the first section of a name
-	// (src/stage.go:1206-1214 @ 54d4148a) and the first line of a key
-	// (src/common.go:1085-1088 @ 54d4148a).
-	seenSections := map[string]bool{}
+	headers := newHeaderReader(background)
+	// keysSeen holds the keys met in the current named section: Ikemen GO reads
+	// the first line of a key only (src/common.go:1085-1088 @ 54d4148a).
 	keysSeen := map[string]bool{}
 
 	flushCurrent := func() {
@@ -154,16 +145,22 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 	// action's last frame was read (Ikemen GO's ols, anim.go:383).
 	loopStartAtLastFrame := 0
 	flushCurrentAnimation := func() {
-		if currentAnimation != nil {
-			if currentAnimation.LoopStart >= len(currentAnimation.Frames) {
-				currentAnimation.LoopStart = loopStartAtLastFrame
-			}
-			if stage.Animations == nil {
-				stage.Animations = make(map[int]BGAnimation)
-			}
-			stage.Animations[currentActionNumber] = *currentAnimation
-			currentAnimation = nil
+		if currentAnimation == nil {
+			return
 		}
+		if currentAnimation.LoopStart >= len(currentAnimation.Frames) {
+			currentAnimation.LoopStart = loopStartAtLastFrame
+		}
+		if stage.Animations == nil {
+			stage.Animations = make(map[int]BGAnimation)
+		}
+		// Ikemen GO keeps the first action of a number (compileAction,
+		// src/anim.go:1322-1366 @ 54d4148a).
+		_, exists := stage.Animations[currentActionNumber]
+		if !exists {
+			stage.Animations[currentActionNumber] = *currentAnimation
+		}
+		currentAnimation = nil
 	}
 
 	flushCurrentCtrl := func() {
@@ -180,72 +177,48 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 		}
 	}
 
-	lineNumber := 0
 	for scanner.Scan() {
-		lineNumber++
 		line := stripStageComment(scanner.Text())
 		if line == "" {
 			continue
 		}
 
 		if strings.HasPrefix(line, "[") {
-			if !strings.HasSuffix(line, "]") {
-				return Stage{}, fmt.Errorf("stage: line %d: malformed section header %q", lineNumber, line)
-			}
 			flushCurrent()
 			flushCurrentAnimation()
 			flushCurrentCtrl()
 
-			raw := strings.TrimSpace(line[1 : len(line)-1])
-			if name, ok := bgElementName(raw, background); ok {
-				el := newBGElement(name)
+			section = headers.read(line)
+			switch section.kind {
+			case kindElement:
+				el := newBGElement(section.name)
 				current = &el
 				currentSeen = map[string]bool{}
-				currentSection = "bg"
-				continue
-			}
-			if kind, name, ok := bgCtrlHeader(raw, background); ok {
-				currentSection = kind
+			case kindCtrlDef:
+				flushCurrentCtrlDef()
+				currentCtrlDef = &BGCtrlDef{Name: section.name}
 				ctrlKeysSeen = map[string]bool{}
-				if kind == sectionBGCtrlDef {
-					flushCurrentCtrlDef()
-					currentCtrlDef = &BGCtrlDef{Name: name}
-				} else if currentCtrlDef != nil {
-					currentCtrl = &BGCtrl{}
+			case kindCtrl:
+				if currentCtrlDef == nil {
+					currentCtrlDef = &BGCtrlDef{NoHeader: true}
 				}
-				continue
-			}
-			if m := actionHeaderPattern.FindStringSubmatch(line); m != nil {
+				currentCtrl = &BGCtrl{}
+				ctrlKeysSeen = map[string]bool{}
+			case kindAction:
 				currentAnimation = &BGAnimation{}
 				loopStartAtLastFrame = 0
-				currentActionNumber = atoi(m[1])
-				currentSection = "beginaction"
-				continue
+				currentActionNumber = section.action
+			case kindNamed:
+				keysSeen = map[string]bool{}
 			}
-			if actionHeaderAttemptPattern.MatchString(line) {
-				return Stage{}, fmt.Errorf("stage: line %d: malformed action header %q", lineNumber, line)
-			}
-			currentSection = strings.ToLower(raw)
-			if currentSection == "bg" || currentSection == sectionBGCtrlDef || currentSection == sectionBGCtrl {
-				// A section named as one of the background's kinds above, for
-				// another background name, is no part of this one.
-				currentSection = ""
-			}
-			keysSeen = map[string]bool{}
-			if seenSections[currentSection] {
-				// A later section of the same name is never read, so its
-				// keys do not even reset the section's defaults below.
-				currentSection = ""
-				continue
-			}
-			seenSections[currentSection] = true
 			continue
 		}
 
-		if currentSection == "beginaction" {
-			if currentAnimation == nil {
-				continue
-			}
+		if section.kind == kindIgnored {
+			continue
+		}
+
+		if section.kind == kindAction {
 			// Ikemen GO matches loopstart as a prefix (anim.go:395) and
 			// skips any other line not starting with a digit or '-'
 			// (ReadAnimFrame, anim.go:47-49): Clsn, Interpolate.
@@ -256,23 +229,21 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 			if !startsAsFrameLine(line) {
 				continue
 			}
-			frame, err := parseBGAnimFrameLine(line)
-			if err != nil {
-				return Stage{}, fmt.Errorf("stage: line %d: %w", lineNumber, err)
+			frame, ok := parseBGAnimFrameLine(line)
+			if !ok {
+				continue
 			}
 			loopStartAtLastFrame = currentAnimation.LoopStart
 			currentAnimation.Frames = append(currentAnimation.Frames, frame)
 			continue
 		}
 
-		if currentSection == "bg" {
-			if current != nil {
-				bufferBGElementLine(current, &currentKeys, currentSeen, line)
-			}
+		if section.kind == kindElement {
+			bufferBGElementLine(current, &currentKeys, currentSeen, line)
 			continue
 		}
 
-		key, value, ok := parseStageKeyValueLine(line)
+		key, raw, ok := splitStageLine(line)
 		if !ok {
 			// A content line inside a recognized section that isn't a valid
 			// key=value pair (a decorative separator, a truncated leftover
@@ -280,26 +251,38 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 			continue
 		}
 
+		value := unquoteStage(raw)
+
 		// The BGCtrlDef and BGCtrl sections apply the rule themselves, to
 		// their typed keys only: they keep the other keys in order.
-		isCtrlSection := currentSection == sectionBGCtrlDef || currentSection == sectionBGCtrl
-		if !isCtrlSection && !isFirstOccurrence(keysSeen, strings.ToLower(key)) {
+		switch section.kind {
+		case kindCtrlDef:
+			parseBGCtrlDefKey(currentCtrlDef, ctrlKeysSeen, key, value)
+			continue
+		case kindCtrl:
+			parseBGCtrlKey(currentCtrl, ctrlKeysSeen, key, value)
+			continue
+		}
+		if !isFirstOccurrence(keysSeen, strings.ToLower(key)) {
 			continue
 		}
 
-		switch currentSection {
+		switch section.name {
 		case "info":
 			switch strings.ToLower(key) {
 			case "name":
 				stage.Name = value
+			case "displayname":
+				stage.DisplayName = value
 			case "author":
 				stage.Author = value
 			case "roundloop":
 				readBool(value, &stage.RoundLoop)
 			case "mugenversion":
-				mugenVersion = value
+				// Not unquoted: Ikemen GO reads a version from the text as it is.
+				stage.MugenVersion = raw
 			case "ikemenversion":
-				ikemenVersion = value
+				stage.IkemenVersion = raw
 			default:
 				round, isRoundDef := roundDefNumber(strings.ToLower(key))
 				if isRoundDef {
@@ -320,6 +303,10 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 				var on bool
 				readBool(value, &on)
 				bgdefRoundPos = &on
+			case strings.EqualFold(key, "bgclearcolor"):
+				readClearColor(value, &stage.BGdef.ClearColor)
+			case strings.EqualFold(key, "debugbg"):
+				readBool(value, &stage.BGdef.DebugBG)
 			}
 		case "stageinfo":
 			switch {
@@ -346,20 +333,8 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 			parsePlayerInfoKey(&stage, &startKeys, key, value)
 		case "bound":
 			parseBoundKey(&stage, key, value)
-		case sectionBGCtrlDef:
-			if currentCtrlDef == nil {
-				continue
-			}
-			parseBGCtrlDefKey(currentCtrlDef, ctrlKeysSeen, key, value)
-		case sectionBGCtrl:
-			if currentCtrl == nil {
-				continue
-			}
-			parseBGCtrlKey(currentCtrl, ctrlKeysSeen, key, value)
 		case "model":
-			if err := parseModelKey(&stage, key, value, lineNumber); err != nil {
-				return Stage{}, err
-			}
+			parseModelKey(&stage, key, value)
 		case "scaling":
 			parseScalingKey(&stage.Scaling, key, value)
 		case "shadow":
@@ -375,19 +350,17 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 	flushCurrentAnimation()
 	flushCurrentCtrlDef()
 
-	if err := scanner.Err(); err != nil {
-		return Stage{}, fmt.Errorf("stage: reading stage definition source: %w", err)
-	}
-
-	applyPlayerStartDefaults(&stage, startKeys, seenSections["playerinfo"])
+	applyPlayerStartDefaults(&stage, startKeys, headers.seen["playerinfo"])
 	stage.Elements = elements
-	stage.Written3D.ModelSection = seenSections["model"]
+	stage.Written3D.ModelSection = headers.seen["model"]
 	applyModelDefaults(&stage)
 	if !stage.BGdef.Hires {
 		stage.BGdef.XScaleWritten, stage.BGdef.YScaleWritten = false, false
 	}
 	stage.BGdef.ResolvedZOffset = resolveZOffset(stage)
-	stage.BGdef.RoundPos = oldMugenStage(mugenVersion, ikemenVersion)
+	// The versions count in a file with an [Info] section only (src/stage.go:
+	// 1218-1237 @ 54d4148a).
+	stage.BGdef.RoundPos = headers.seen["info"] && oldMugenStage(stage)
 	if bgdefRoundPos != nil {
 		stage.BGdef.RoundPos = *bgdefRoundPos
 	}
@@ -491,27 +464,6 @@ func readBGElementAlpha(el *BGElement, value string) {
 	alpha := [2]int{255, layerBlendOf(word).dst}
 	readIntsForStage(value, &alpha[0], &alpha[1])
 	el.Alpha = &alpha
-}
-
-// bgElementName reports whether raw (a section header's trimmed inner text,
-// e.g. "BG floor") names an element section of the background called
-// background (lower case), returning the element's name with the keyword's
-// original casing and surrounding whitespace stripped. The keyword match is
-// case-insensitive; the name itself keeps whatever casing the file used. A
-// header that is the keyword alone ("[BG]") is an element with no name, as
-// Ikemen GO reads it (src/stage.go:1190-1197, src/bgdef.go:55-64 @ 54d4148a).
-func bgElementName(raw, background string) (name string, ok bool) {
-	if strings.EqualFold(raw, background) {
-		return "", true
-	}
-	n := len(background)
-	if len(raw) <= n || !strings.EqualFold(raw[:n], background) {
-		return "", false
-	}
-	if raw[n] != ' ' && raw[n] != '\t' {
-		return "", false
-	}
-	return strings.TrimSpace(raw[n+1:]), true
 }
 
 // roundDefNumber reports whether lower is a "round<N>def" key, as Ikemen GO's
@@ -656,8 +608,8 @@ func parsePlayerInfoKey(stage *Stage, written *playerStartKeys, key, value strin
 	case strings.EqualFold(key, "botbound"):
 		readFloats(value, &stage.StageBoundaries.BottomBound)
 	default:
-		if field := playerStartZField(&stage.PlayerStartZ, key); field != nil {
-			readInts(value, field)
+		if field, flag := playerStartZField(&stage.PlayerStartZ, written, key); field != nil {
+			readPlayerStart(value, field, flag)
 		}
 		if field, flag := playerStartField(&stage.PlayerStarts, written, key); field != nil {
 			readPlayerStart(value, field, flag)
@@ -675,6 +627,7 @@ type playerStartKeys struct {
 	spacing bool
 	x, y    [8]bool
 	facing  [8]bool
+	z       [8]bool
 }
 
 // readPlayerStart reads a start value as ReadI32 does and records that the
@@ -756,48 +709,40 @@ func applyPlayerStartDefaults(stage *Stage, written playerStartKeys, hasPlayerIn
 		if !written.facing[i] {
 			p.Players[i].Facing = def.Facing
 		}
+		z := stage.PlayerStartZ.fields()
+		if !written.z[i] {
+			*z[i] = stage.PlayerStartZ.defaultOf(i)
+		}
 	}
 }
 
-// playerStartZField returns a pointer to the field of p that key names
-// ("p1startz" through "p8startz"), case-insensitively, or nil if key names
-// none of them.
-func playerStartZField(p *PlayerStartZ, key string) *int {
-	fields := [8]*int{&p.P1, &p.P2, &p.P3, &p.P4, &p.P5, &p.P6, &p.P7, &p.P8}
-	for i, f := range fields {
+// playerStartZField returns the field and the written flag of the start key
+// named by key ("p1startz" through "p8startz"), case-insensitively, or nil.
+func playerStartZField(p *PlayerStartZ, written *playerStartKeys, key string) (*int, *bool) {
+	for i, field := range p.fields() {
 		if strings.EqualFold(key, fmt.Sprintf("p%dstartz", i+1)) {
-			return f
+			return field, &written.z[i]
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // parseModelKey applies a single "[Model]" section key=value pair to m.
-// offset and scale stay strict, as in Ikemen GO (strconv.ParseFloat,
-// src/stage.go:1519, 1533 @ 54d4148a).
-func parseModelKey(stage *Stage, key, value string, lineNumber int) error {
+func parseModelKey(stage *Stage, key, value string) {
 	m := &stage.Model
 	switch {
 	case strings.EqualFold(key, "offset"):
-		x, y, z, err := parseFloatTriple(value)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid offset %q: %w", lineNumber, value, err)
-		}
-		m.OffsetX, m.OffsetY, m.OffsetZ = x, y, z
+		readModelTriple(value, &m.OffsetX, &m.OffsetY, &m.OffsetZ)
 		stage.Written3D.ModelOffset = true
 	case strings.EqualFold(key, "scale"):
-		x, y, z, err := parseFloatTriple(value)
-		if err != nil {
-			return fmt.Errorf("stage: line %d: invalid scale %q: %w", lineNumber, value, err)
-		}
-		m.ScaleX, m.ScaleY, m.ScaleZ = x, y, z
+		m.ScaleX, m.ScaleY, m.ScaleZ = DefaultModelScale, DefaultModelScale, DefaultModelScale
+		readModelTriple(value, &m.ScaleX, &m.ScaleY, &m.ScaleZ)
 		stage.Written3D.ModelScale = true
 	case strings.EqualFold(key, "environment"):
 		m.Environment = value
 	case strings.EqualFold(key, "environmentintensity"):
 		readFloats(value, &m.EnvironmentIntensity)
 	}
-	return nil
 }
 
 // parseScalingKey applies a single "[Scaling]" section key=value pair to sc
@@ -834,9 +779,7 @@ func parseBGElementKey(el *BGElement, key, value string) {
 	case strings.EqualFold(key, "layerno"):
 		readInts(value, &el.LayerNo)
 	case strings.EqualFold(key, "start"):
-		x, y := float64(el.StartX), float64(el.StartY)
-		readFloatsForStage(value, &x, &y)
-		el.StartX, el.StartY = int(x), int(y)
+		readFloatsForStage(value, &el.StartX, &el.StartY)
 	case strings.EqualFold(key, "roundpos"):
 		var on bool
 		readBool(value, &on)
@@ -869,6 +812,10 @@ func parseBGElementKey(el *BGElement, key, value string) {
 		el.SinY = readSine(value)
 	case strings.EqualFold(key, "window"):
 		readWindow(value, &el.Window)
+	case strings.EqualFold(key, "maskwindow"):
+		readWindow(value, &el.MaskWindow)
+	case strings.EqualFold(key, "positionlink"):
+		readBool(value, &el.PositionLink)
 	case strings.EqualFold(key, "windowdelta"):
 		readFloatsForStage(value, &el.WindowDeltaX, &el.WindowDeltaY)
 	case strings.EqualFold(key, "trans"):
@@ -964,9 +911,8 @@ func readWindow(value string, out **[4]int) {
 // (modelZOffset, stage.go:1513-1527), whatever "zoffset" says; any other
 // stage keeps its written one. Then bgdef.ZOffsetLink, when 0 or more, adds
 // int(start y * YScale) of the first element whose ID equals it
-// (stage.go:1749-1761). shortcut: "positionlink" is not modeled, so a
-// linked element's start is not offset by the element it is position-linked
-// to.
+// (stage.go:1749-1761), the start of an element with PositionLink being counted
+// from the one it follows.
 func resolveZOffset(stage Stage) int {
 	bgdef := stage.BGdef
 	ground := bgdef.ZOffset
@@ -979,10 +925,11 @@ func resolveZOffset(stage Stage) int {
 	if bgdef.ZOffsetLink == nil || *bgdef.ZOffsetLink < 0 {
 		return ground
 	}
-	for _, el := range stage.Elements {
+	for i, el := range stage.Elements {
 		if el.ID == *bgdef.ZOffsetLink {
 			_, scaleY := bgdef.DrawScale()
-			return ground + int(float64(el.StartY)*scaleY)
+			start := float32(linkedElement(stage.Elements, i).StartY)
+			return ground + int(int32(start*float32(scaleY)))
 		}
 	}
 	return ground
@@ -1051,14 +998,15 @@ func startsAsFrameLine(line string) bool {
 // field) -- see .vibe/decisions/006. Any other flip letter is ignored, where
 // Ikemen GO reports an error. Group, image, x, y and time are read with Atoi,
 // so a blank or trailing-text field never fails (ReadAnimFrame, anim.go:45-70 @
-// 54d4148a); only fewer than 5 fields does.
-func parseBGAnimFrameLine(line string) (BGAnimFrame, error) {
+// 54d4148a). ok is false for a line with fewer than 5 fields, which Ikemen GO
+// reports and skips.
+func parseBGAnimFrameLine(line string) (frame BGAnimFrame, ok bool) {
 	fields := strings.Split(line, ",")
 	if len(fields) < 5 {
-		return BGAnimFrame{}, fmt.Errorf("malformed frame line %q: expected at least 5 comma-separated fields", line)
+		return BGAnimFrame{}, false
 	}
 	sprite := SpriteRef{Group: atoi(fields[0]), Image: atoi(fields[1])}
-	frame := BGAnimFrame{Sprite: sprite, Time: atoi(fields[4]), OffsetX: atoi(fields[2]), OffsetY: atoi(fields[3])}
+	frame = BGAnimFrame{Sprite: sprite, Time: atoi(fields[4]), OffsetX: atoi(fields[2]), OffsetY: atoi(fields[3])}
 	if len(fields) > 5 {
 		flips := strings.ToUpper(fields[5])
 		frame.FlipH = strings.Contains(flips, "H")
@@ -1067,29 +1015,32 @@ func parseBGAnimFrameLine(line string) (BGAnimFrame, error) {
 	if len(fields) > 6 {
 		frame.Blend = strings.TrimSpace(fields[6])
 	}
-	return frame, nil
+	return frame, true
 }
 
-// parseFloatTriple parses a "a,b,c" comma-separated triple of floats, used
-// by [Model]'s "offset" and "scale" keys.
-func parseFloatTriple(value string) (a, b, c float64, err error) {
-	parts := strings.SplitN(value, ",", 3)
-	if len(parts) != 3 {
-		return 0, 0, 0, fmt.Errorf("expected a \"a,b,c\" triple")
+// readModelTriple reads the "a,b,c" of [Model]'s "offset" and "scale", up to
+// the first part that is not a number, the others keeping their value
+// (src/stage.go:1513-1540 @ 54d4148a).
+func readModelTriple(value string, out ...*float64) {
+	for i, part := range strings.Split(value, ",") {
+		if i >= len(out) {
+			return
+		}
+		n, err := strconv.ParseFloat(strings.TrimSpace(part), 64)
+		if err != nil {
+			return
+		}
+		*out[i] = n
 	}
-	a, err = strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	b, err = strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	c, err = strconv.ParseFloat(strings.TrimSpace(parts[2]), 64)
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	return a, b, c, nil
+}
+
+// readClearColor reads "bgclearcolor": three integers, a missing one 0, each
+// cut to its low byte as Ikemen GO does to draw it (src/stage.go:1508,
+// src/system.go:3716 @ 54d4148a).
+func readClearColor(value string, out *RGB) {
+	var r, g, b int
+	readIntsForStage(value, &r, &g, &b)
+	*out = RGB{R: r & 0xff, G: g & 0xff, B: b & 0xff}
 }
 
 // stripStageComment removes a ".def" comment from line — everything from
@@ -1144,52 +1095,4 @@ func bgElementTypeFromValue(value string) BGElementType {
 		return BGElementDummy
 	}
 	return BGElementUntyped
-}
-
-// oldMugenStage is whether a stage's [Info] versions make Ikemen GO floor the
-// camera for its layers by default (stage.go:1233-1237): no ikemenversion, or
-// 0.x, and a mugenversion that is neither 1.0 nor 1.1.
-func oldMugenStage(mugenVersion, ikemenVersion string) bool {
-	if ikemenMajorOrMinor(ikemenVersion) {
-		return false
-	}
-	major, minor, readable := mugenMajorMinor(mugenVersion)
-	return !(readable && major == 1 && (minor == 0 || minor == 1))
-}
-
-// ikemenMajorOrMinor is whether an ikemenversion value has a major or a minor
-// above 0: the parts are read in order up to the first one that is not a
-// number, and a third part does not count (common.go ParseIkemenVersion).
-func ikemenMajorOrMinor(value string) bool {
-	for i, part := range strings.Split(value, ".") {
-		if i >= 2 {
-			return false
-		}
-		n, err := strconv.ParseUint(strings.TrimSpace(part), 10, 16)
-		if err != nil {
-			return false
-		}
-		if n > 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// mugenMajorMinor reads the first two parts of a mugenversion value; readable
-// is false when one of them is not a number (common.go ParseMugenVersion reads
-// that as WinMugen, and so does any version but 1.0 and 1.1).
-func mugenMajorMinor(value string) (major, minor uint64, readable bool) {
-	var parts [2]uint64
-	for i, part := range strings.Split(value, ".") {
-		if i >= len(parts) {
-			break
-		}
-		n, err := strconv.ParseUint(strings.TrimSpace(part), 10, 16)
-		if err != nil {
-			return 0, 0, false
-		}
-		parts[i] = n
-	}
-	return parts[0], parts[1], true
 }

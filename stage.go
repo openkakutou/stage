@@ -17,6 +17,14 @@ type Stage struct {
 	// Name is the stage's display name (.def [Info] "name"). Empty when
 	// the source .def has no [Info] section, or omits the key.
 	Name string `json:"name"`
+	// DisplayName is the name the stage select shows in the place of Name (.def
+	// [Info] "displayname"), "" when the source omits it or leaves it empty.
+	DisplayName string `json:"displayName"`
+	// MugenVersion and IkemenVersion are the .def [Info] "mugenversion" and
+	// "ikemenversion" as written, "" when absent. Versions reads them as Ikemen
+	// GO does.
+	MugenVersion  string `json:"mugenVersion"`
+	IkemenVersion string `json:"ikemenVersion"`
 	// Author is the stage's author/creator (.def [Info] "author"). Empty
 	// when the source .def has no [Info] section, or omits the key.
 	Author string `json:"author"`
@@ -65,8 +73,9 @@ type Stage struct {
 	// in effect (Ikemen GO's default when absent). Serialize writes a key
 	// only when it was written or its value differs from the default.
 	Written3D Written3DKeys `json:"written3D"`
-	// Scaling is this stage's 3D perspective-scaling settings. Zero-valued
-	// (unused) unless BGdef.ModelFile names a model file.
+	// Scaling is this stage's perspective-scaling settings as written.
+	// ResolveScaling gives the ones in effect: Ikemen GO ignores the section of
+	// a MUGEN 1.0 or 1.1 stage.
 	Scaling Scaling `json:"scaling"`
 	// PlayerStartZ holds each player's starting depth (Z) position on a
 	// model-based stage. Zero-valued (unused) unless BGdef.ModelFile names

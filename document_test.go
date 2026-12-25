@@ -196,16 +196,6 @@ spr = stage0.sff
 	}
 }
 
-func TestParseDocument_MalformedSource_ReturnsError(t *testing.T) {
-	src := `[BGDef
-spr = stage0.sff
-`
-	_, err := ParseDocument(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error for malformed source, got nil")
-	}
-}
-
 func TestParseDocument_ReaderFailure_ReturnsError(t *testing.T) {
 	_, err := ParseDocument(errorReader{})
 	if err == nil {

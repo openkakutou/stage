@@ -526,7 +526,7 @@ func TestSerialize_UntypedElement_WritesNoTypeLineAndRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatalf("re-parse failed: %v", err)
 	}
-	want := BGElement{RoundPos: true, Name: "ghost", NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
+	want := BGElement{Name: "ghost", NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}
 	if len(s.Elements) != 1 || s.Elements[0] != want {
 		t.Errorf("expected the parsed element at defaults with ID 0 despite id = 3, got %+v", s.Elements)
 	}

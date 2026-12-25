@@ -61,6 +61,17 @@ changed, and the failures. The table tests of `patch_fields_test.go` do the same
 on small fixtures, one field at a time, with the exact bytes expected, and fail
 when a field of `Stage` or `BGElement` has no row.
 
+## Comparison with Ikemen GO's own reader
+
+On 2026-12-25, Ikemen GO's `loadStage` and `ReadAnimationTable` (@ 54d4148a),
+copied out of its sources with files, sprites and models stubbed, were run
+beside `Parse` on the 676 distinct stages of two real collections, 355,450
+values: 2 stages differ, each by a rounding explained in
+`.vibe/decisions/022-a-stage-def-is-read-as-ikemen-go-reads-it-and-once.md`. The
+program is not kept here (it holds Ikemen GO's code); the rules it checked have
+their own tests (`section_name_test.go`, `position_link_test.go`,
+`info_fields_test.go`).
+
 ## Round-trip guarantees
 
 Every write-path type is covered by its own round-trip suite: `Serialize`

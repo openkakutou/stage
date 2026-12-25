@@ -6,6 +6,7 @@ Root aggregate for a MUGEN/Ikemen GO stage. Zero-value valid (nil `Elements` ran
 | Field | Type | Notes |
 |---|---|---|
 | Name | string | Display name, from `.def` `[Info]` "name" — empty if absent |
+| DisplayName, MugenVersion, IkemenVersion | string | `[Info]` "displayname", "mugenversion", "ikemenversion", as written — empty if absent; `Versions()` reads the last two |
 | Author | string | Author/creator, from `.def` `[Info]` "author" — empty if absent |
 | MusicFile | string | Background music file path, from `.def` `[Music]` "bgmusic" — empty if the section is absent, omits the key, or leaves it blank |
 | BGdef | BGdef | Stage-level settings |
@@ -25,6 +26,7 @@ Stage-level settings sourced from `.def` `[BGDef]`/`[StageInfo]`/`[Camera]`.
 | Field | Type | `.def` origin |
 |---|---|---|
 | SpriteFile | string | `[BGDef]` `spr` |
+| ClearColor, DebugBG | RGB, bool | `[BGDef]` `bgclearcolor`, `debugbg` |
 | LocalCoordWidth | int | `[StageInfo]` `localcoord` (1st value) |
 | LocalCoordHeight | int | `[StageInfo]` `localcoord` (2nd value) |
 | ZOffset | int | `[StageInfo]` `zoffset` |
@@ -48,7 +50,9 @@ One `[BG element_name]` section. `Type` selects which subset of fields is meanin
 | NoAction | bool | true when the section has no `actionno`; an anim element read with only `spriteno` is saved with that sprite and no action (item 029) |
 | ID | int | `id` (0 when absent; the target of `ctrlID`) |
 | LayerNo | int | `layerno` |
-| StartX, StartY | int | `start` |
+| StartX, StartY | float64 | `start` |
+| PositionLink | bool | `positionlink`: follows the nearest element before it without one |
+| MaskWindow | *[4]int | `maskwindow` |
 | DeltaX, DeltaY | float64 | `delta` |
 | TileX, TileY | int | `tile` |
 | TileSpacingX, TileSpacingY | int | `tilespacing` |
@@ -135,7 +139,7 @@ An animated element's (`BGElementAnim`) frame sequence — the `[Begin Action N]
 Defined in: `animation.go`
 
 ## BGCtrlDef
-A `[BGCtrlDef <name>]` group (`Name`, `CtrlIDs []int`, `LoopTime`) and the `Controllers []BGCtrl` that follow it by position. Defined in: `bgctrl.go`.
+A `[BGCtrlDef <name>]` group (`Name`, `CtrlIDs []int`, `LoopTime`, `NoHeader` for the controllers before any `[BGCtrlDef]`) and the `Controllers []BGCtrl` that follow it by position. Defined in: `bgctrl.go`.
 
 ## BGCtrl
 One `[BGCtrl <n>]` controller: lowercased `Type` (unknown types kept as-is), `CtrlIDs []int`, `Time` and ordered raw `Params []BGCtrlParam{Key, Value}`. A multi-value `time` (`a,b,c`) leaves `Time` 0 and is kept raw in `Params`. Defined in: `bgctrl.go`.

@@ -26,9 +26,9 @@ tolerated and ignored rather than rejected:
 
 | `.def` section | Populates |
 |---|---|
-| `[Info]` | `Name`, `Author`, `RoundDefs` (every `round<N>def` key, `^round[0-9]+def$`, as `{Round, File}` in file order, quotes `"` or `'` removed), `RoundLoop` (`roundloop`) |
+| `[Info]` | `Name`, `DisplayName` (`displayname`), `Author`, `MugenVersion` and `IkemenVersion` (`mugenversion`, `ikemenversion`, as written; `Versions` reads them), `RoundDefs` (every `round<N>def` key, `^round[0-9]+def$`, as `{Round, File}` in file order, quotes `"` or `'` removed), `RoundLoop` (`roundloop`) |
 | `[Music]` | `MusicFile` (`bgmusic` key; any other key, e.g. `bgvolume`, is ignored) |
-| `[BGDef]` | `BGdef.SpriteFile`, `BGdef.ModelFile` |
+| `[BGDef]` | `BGdef.SpriteFile`, `BGdef.ModelFile`, `BGdef.ClearColor` (`bgclearcolor`), `BGdef.DebugBG` (`debugbg`), `BGdef.RoundPos` (`roundpos`, else the versions) |
 | `[StageInfo]` | `BGdef.LocalCoordWidth`/`LocalCoordHeight`/`ZOffset`/`XScale`/`YScale` |
 | `[Camera]` | `CameraBounds`, `BGdef.ZoomOut`/`ZoomIn`, `BGdef.Near`/`Far`/`FOV`/`YShift` |
 | `[PlayerInfo]` | `StageBoundaries` (including its `TopBound`/`BottomBound`), `PlayerStartZ` |
@@ -43,15 +43,29 @@ tolerated and ignored rather than rejected:
 `.vibe/decisions/014`); a 2D stage simply omits them and every
 corresponding field stays at its zero value.
 
-Any other, unrecognized section — `[Bound]`, `[Shadow]`, `[Reflection]`,
-etc. — has no matching field on `Stage`, so its lines are skipped without
-validation. Within a recognized section, an
+Any other section — `[Constants]`, `[Shaders]`, etc. — has no matching field on
+`Stage`, so its lines are skipped without validation. Within a recognized section, an
 unrecognized key is likewise ignored, and a content line that isn't a valid
 `key = value` pair is ignored rather than erroring — the same tolerance the
 `character` repo's `.def`/`.cns` parsers apply, since real MUGEN/Ikemen
 engines accept both.
 
 ### Defaults and tolerances
+
+- A UTF-8 byte order mark at the start of the file is dropped, and a line has
+  no length limit.
+- A section is named as Ikemen GO names it (`SectionName`, src/common.go:862):
+  the header ends at its first `]`, the name at its first space, that space
+  kept, so `[Info ]` and `[ Info]` are not `[Info]`. `[BG]`, `[BG name]` and
+  `[BG<tab>name]` are elements; `[BGCtrlDef name]` and `[BGCtrl name]` take a
+  space only. A header that does not end with `]` once its comment is cut is
+  broken: it ends the section before it, and is skipped with its lines.
+- An action number written twice is read from its first block. A frame line
+  with fewer than 5 fields is skipped.
+- `[BGCtrl]` sections before any `[BGCtrlDef]` make a first group with
+  `NoHeader`: without `ctrlID` of their own they target no element.
+- `[Model]`'s `offset` and `scale` are read up to their first part that is not
+  a number.
 
 - A `[BG <name>]` section's `type` is read from the first letter of its
   first `type` line, case-insensitive, as Ikemen GO does: `n` normal, `a`
@@ -138,18 +152,11 @@ is an error. The sections `[Info]`, `[Camera]` and the others are read as
 
 ### Errors
 
-`Parse` returns a descriptive, line-numbered error rather than crashing or
-silently producing wrong data when:
+`Parse` fails only when the underlying reader does. What Ikemen GO does not
+understand in the text it skips, and so does `Parse` (see "Defaults and
+tolerances").
 
-- a section header is missing its closing bracket,
-- `[Model]`'s `offset`/`scale` is not a `a,b,c` triple of numbers (Ikemen GO
-  reads these two keys strictly),
-- a bracket line looks like an attempted `[Begin Action N]` header (starts
-  with the `begin` keyword) but fails to parse, or a frame line inside one
-  has fewer than 5 comma-separated fields, or
-- the underlying reader itself fails.
-
-Every other number is read as Ikemen GO reads it and never fails: its
+Every number but `[Model]`'s `offset` and `scale` is read as Ikemen GO reads it and never fails: its
 leading part is kept (`zoffset = 222abc` reads 222), a value with no digits
 reads as 0, and an empty value keeps the field's default. See
 `.vibe/decisions/015-numbers-read-as-ikemen-go-reads-them.md`.
@@ -178,6 +185,13 @@ reads back into an equivalent `Stage`.
 - `MusicFile` empty omits the whole `[Music]` section, not just the
   `bgmusic` line — unlike `[Info]`, `[Music]` is a genuinely optional
   section in real files.
+- `MugenVersion` and `IkemenVersion` are written when not empty. A stage with
+  neither that does not floor the camera (`BGdef.RoundPos` false), as a new one,
+  is given `mugenversion = 1.1`, since a file with none floors it. `[BGDef]`
+  gets a `roundpos` when `RoundPos` is not what the versions give. `SerializeDef`
+  with an original writes that `roundpos` rather than a version.
+- `BGdef.ClearColor` is written when it is not black, `BGdef.DebugBG` when true,
+  an element's `positionlink` when true and its `maskwindow` when non-nil.
 - `BGdef.SpriteFile` is omitted from `[BGDef]` when empty. Every other
   field is numeric and is always written — a zero value (e.g. `ZOffset`
   `0`, an element's `Delta` `0,0`) is meaningful `.def` data, not an
@@ -191,7 +205,7 @@ reads back into an equivalent `Stage`.
   none. `SerializeDef` patches an edit of them in place, like any other (see
   `SerializeDef` below).
 - `[PlayerInfo]` start keys (`partnerspacing`, `pNstartx`, `pNstarty`,
-  `pNfacing`) are written only when they differ from the default Ikemen GO
+  `pNfacing`, and `p3startz` to `p8startz` of a model stage) are written only when they differ from the default Ikemen GO
   derives, so a stage that gave none gains none. The zoom keys follow the
   height keys' rule (`zoomanchor` is written as `bottom` or `top`).
 - The other `[Camera]` height keys are written the same way: `tensionlow`,
@@ -251,8 +265,7 @@ section or key `Parse` doesn't recognize (e.g. `[Shadow]`, `[Reflection]`).
 - Mutating `Document.Stage` after `ParseDocument` has no effect on
   `Serialize`'s output — this type does not regenerate text around an
   edit, only reproduce unmodified source.
-- `ParseDocument` returns the same line-numbered errors as `Parse` for
-  malformed source, and a wrapped error if the underlying reader fails.
+- `ParseDocument` returns a wrapped error if the underlying reader fails.
 - `Document.Serialize` returns a wrapped error if the underlying writer
   fails, never panics.
 
@@ -291,8 +304,7 @@ stage with no original file yet.
   carry, such as a `;` in a name). See
   [`.vibe/decisions/019-an-edit-changes-its-own-lines-only.md`](../.vibe/decisions/019-an-edit-changes-its-own-lines-only.md).
 - With no `original`, fresh text is generated via `Serialize`.
-- A malformed `original` returns a descriptive error (from
-  `ParseDocument`).
+- A broken header of `original` stays, with its lines, whatever is edited.
 
 What an edit still touches beyond its own line:
 
@@ -310,13 +322,63 @@ What an edit still touches beyond its own line:
 - A value that goes back to the default of a key `Serialize` leaves out (a
   Shadow key, `lowestcap`, a nil pointer) removes the line, and so does the last
   key of a section `Serialize` no longer writes (the section goes with it).
-- Editing `localcoord`, or player 1's start, adds the `partnerspacing` and
-  `pNstartx` lines the model's values now need, as Ikemen GO derives the other
+- Editing `localcoord`, or the start of player 1 or 2, adds the `partnerspacing`,
+  `pNstartx` and `pNstartz` lines the model's values now need, as Ikemen GO derives the other
   starts from them.
 - A last line without a line end gets one when a line is written after it.
 
 Mirrors `character`'s own `SerializeDef`/`SerializeAir`/etc. — see
 [`.vibe/decisions/005-wasm-entrypoint-mirrors-character-load-save-shape.md`](../.vibe/decisions/005-wasm-entrypoint-mirrors-character-load-save-shape.md).
+
+## Instead of a second reading of the `.def`
+
+An application that needs something of the file takes it here, and does not
+look for it in the text again: two readers of one file differ sooner or later
+(`roadmap` decision 055).
+
+```go
+func (s Stage) Versions() (mugen [2]int, ikemen [3]int)
+func ResolveScaling(s Stage) Scaling
+func HasBGDef(def []byte) bool
+func SectionSources(def []byte) []SectionSource
+```
+
+| What is needed | In Go | In the WASM answer |
+|---|---|---|
+| The name on the stage select | `s.DisplayName`, else `s.Name`, else the file's name | `stage.displayName`, `stage.name` |
+| The author | `s.Author` | `stage.author` |
+| The MUGEN and Ikemen GO versions, as numbers | `s.Versions()` | `load(...).versions` |
+| Whether the shadow is black whatever `color` says | mugen `{1, 1}` and ikemen 0.0, on a stage with no 3D model. A sprite sheet of version 2.01 (bytes 12 to 15 are `0 1 0 2`) makes mugen `{1, 1}` | the same, with `versions` |
+| The `[Scaling]` in effect | `ResolveScaling(s)` | `stage.scaling`, or the defaults when `versions.mugen[0]` is 1 and `versions.ikemen[0]` is 0 |
+| The colour behind the layers | `s.BGdef.ClearColor`, or 255,0,255 when `s.BGdef.DebugBG` | `stage.bgDef.clearColor`, `stage.bgDef.debugBG` |
+| Whether a `.def` is a stage | `HasBGDef(def)` | `load(...).hasBGDef` |
+| The sprite sheet, the model, the music it names | `s.BGdef.SpriteFile`, `s.BGdef.ModelFile`, `s.MusicFile` | `stage.bgDef.spriteFile`, `stage.bgDef.modelFile`, `stage.musicFile` |
+| Where the players start | `s.PlayerStarts`, `s.PlayerStartZ` | `stage.playerStarts`, `stage.playerStartZ` |
+| The line a layer, a controller or a key was read from | `SectionSources(def)` | `sectionSources(defBytes)` |
+| The background a storyboard names | `ParseBackground(r, name)` | none |
+| What a save loses | nothing: `SerializeDef` keeps every line it was not asked to change | same |
+
+The readers this replaces, as they stood on 2026-12-25:
+
+| Reader | What it reads | Replaced by |
+|---|---|---|
+| `game` `internal/game/shadow.go` `stageVersions` | `mugenversion`, `ikemenversion` | `Versions` |
+| `game` `internal/game/roster.go` `stageEntry` (`readDefInfo`) | `name`, `displayname`, `author` | the fields |
+| `game` `internal/game/roster.go` `DiscoverStages` | the text `[bgdef]`, found in a comment too | `HasBGDef` |
+| `game` `internal/game/storyboard_bg.go` `renameBackground` | renames the headers to `[BG ...]` | `ParseBackground` |
+| `game` `internal/fidelity/fidelity.go` `authorOf`, for the stage | `author` | `Author` |
+| `game` `src/folder/user-content.ts` `addStage` | `[bgdef]` and `spr` | `load`: `hasBGDef`, `bgDef.spriteFile` (or the same through the game's own module) |
+| `engine` `differential/setup.go` `checkStage`, for `[PlayerInfo]` | `pNstartx`, `partnerspacing`, bounds; the last line of a key wins | `PlayerStarts`, `StageBoundaries` |
+| `stage-editor` `desktop/internal/session` `bgdefSection` | `[bgdef]`, not when a comment follows it | `HasBGDef` |
+| `stage-editor` `src/editor/save-loss.ts` | the comments, sections and keys a save drops | nothing: a save drops none |
+| `stage-viewer-web` `src/viewer/def-source.ts` | the lines of a section and of a key | `SectionSources` |
+
+`SectionSources` lists the sections `Parse` reads, in file order, each with its
+`Kind` (`named`, `element`, `ctrldef`, `ctrl`, `action`), its `Name`, its
+`Index` (the element's place in `Elements`, the group's in `BGCtrlDefs`, the
+controller's among all of them, the action's number), its `FirstLine` and
+`LastLine`, and the line of each key read. Lines count from 1 and end at a line
+feed.
 
 ## `SpriteResolver`
 
@@ -400,13 +462,14 @@ The rule, with its Ikemen GO lines:
 | the sprite's corner from the axis | anim.go:1095-1126, render.go:875-877 |
 | the trapezoid and its convergence on the view's centre | render.go:786-800 |
 | tiles: spacing (a sprite adds its size, an action does not, a parallax has none), `tile` 1 infinite, more a count | stage.go:437-453, anim.go:1100-1126, render.go:586-700, 880-905 |
-| window: moved by `windowdelta`, scaled by the zoom | stage.go:735-760 |
+| window: moved by `windowdelta`, scaled by the zoom; `maskwindow` counts x from the middle and leaves its far corner out | stage.go:703-760 |
+| `positionlink`: the start counted from the element followed, its delta | stage.go:341-353, 1749-1756 |
+| `roundpos`: the camera position floored | stage.go:637-649 |
 | order: layer -1, 0, then the fighters, then layer 1 | system.go:3733-3790 |
 
 Not read, none being written by a stage of the quick-versus collection:
-`roundpos`, `positionlink`, `autoresizeparallax`, `xbottomzoomdelta`,
-`zoomscaledelta`, `xshear`, `angle`, `maskwindow`, the screen shake, a negative
-tile step.
+`autoresizeparallax`, `xbottomzoomdelta`, `zoomscaledelta`, `xshear`, `angle`,
+the screen shake, a negative tile step.
 
 ```go
 // The game core, natively, every tick (sim := stage.NewBGCtrlSimulation(*st) once per stage):
@@ -553,7 +616,13 @@ or as the third `time` field, disables the controller (stage.go:1832); a group
 without a `looptime` has no loop. A controller targets the elements
 whose `ID` is in its effective `ctrlID` list (its own when non-empty, else its
 group's); an empty list or exactly `-1` targets every element, and an explicit
-`0` targets the elements without an `id`.
+`0` targets the elements without an `id`. A controller of a group with
+`NoHeader` and no list of its own targets nothing.
+
+An element with `PositionLink` starts with the velocity of the one it follows,
+unless it writes its own, and its offsets add that one's sine (half of it on a
+hires stage); what a controller moves the followed element by does not carry over
+(stage.go:2080-2095).
 
 An element starts with its own `velocity`, `sin.x` and `sin.y` keys: a `velset`
 controller replaces the velocity and a `veladd` adds to it, a `sinx`/`siny`
@@ -573,5 +642,5 @@ driving a row of 50 elements, at 13 ticks over 4 group loops, gave the same
 elements shown at each tick but the three where a controller fires, where
 the real picture was one controller behind.)
 Not read: an `anim` to an action the stage does not declare, which Ikemen GO
-ignores (`changeAnim`), and `positionlink`. Never errors or panics. Full
-rules: decisions `012`, `014` and `016`.
+ignores (`changeAnim`), and a controller's own `positionlink`. Never errors or panics. Full
+rules: decisions `012`, `014`, `016` and `022`.

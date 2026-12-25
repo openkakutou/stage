@@ -12,6 +12,15 @@ type BGdef struct {
 	// SpriteFile is the path to this stage's sprite sheet (.sff) file
 	// (.def [BGDef] "spr").
 	SpriteFile string `json:"spriteFile"`
+	// ClearColor is the colour the game fills the view with before it draws the
+	// stage (.def [BGDef] "bgclearcolor", "r,g,b", src/stage.go:1508, src/
+	// system.go:3706-3727 @ 54d4148a), black when absent. Each channel is the
+	// low byte of the number written, as Ikemen GO draws it. DebugBG and a
+	// fighter's NoBG flag have the last word.
+	ClearColor RGB `json:"clearColor"`
+	// DebugBG makes that colour magenta (255,0,255) whatever ClearColor is
+	// (.def [BGDef] "debugbg", src/system.go:3713-3714 @ 54d4148a).
+	DebugBG bool `json:"debugBG"`
 	// LocalCoordWidth and LocalCoordHeight define the coordinate space BG
 	// element positions and this stage's other pixel-based fields are
 	// expressed in (.def [StageInfo] "localcoord", stored as two ints
@@ -195,7 +204,8 @@ type BGdef struct {
 	// RoundPos is whether the stage's layers floor the camera position, as Ikemen
 	// GO does for a stage of an old MUGEN version (stage.go:1233-1237): no
 	// ikemenversion (or 0.x) and a mugenversion other than 1.0 and 1.1, unless
-	// [BGdef] roundpos says otherwise (stage.go:1509). An element's own
+	// [BGdef] roundpos says otherwise (stage.go:1509); a file without an [Info]
+	// section does not floor. An element's own
 	// roundpos key has the last word (BGElement.RoundPos).
 	RoundPos bool `json:"roundPos"`
 }

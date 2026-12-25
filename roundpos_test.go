@@ -53,7 +53,8 @@ func TestParse_RoundPos_FollowsTheStagesVersionsAndTheKeys(t *testing.T) {
 		{"ikemenversion 0.1", "[Info]\nikemenversion = 0.1\n[BG x]\ntype = normal\n", false, false},
 		{"BGdef roundpos 0", "[BGdef]\nroundpos = 0\n[BG x]\ntype = normal\n", false, false},
 		{"BGdef roundpos 1 on 1.1", "[Info]\nmugenversion = 1.1\n[BGdef]\nroundpos = 1\n[BG x]\ntype = normal\n", true, true},
-		{"element key wins", "[BG x]\ntype = normal\nroundpos = 0\n[BG y]\ntype = normal\n", true, false},
+		{"no [Info] section does not floor", "[BG x]\ntype = normal\n", false, false},
+		{"element key wins", "[Info]\n[BG x]\ntype = normal\nroundpos = 0\n[BG y]\ntype = normal\n", true, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

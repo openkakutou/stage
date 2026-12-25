@@ -120,18 +120,6 @@ func TestSerializeDef_EmptyOriginal_SerializesFreshForNewStage(t *testing.T) {
 	}
 }
 
-func TestSerializeDef_MalformedOriginal_ReturnsDescriptiveError(t *testing.T) {
-	malformed := []byte("[BGDef\nspr = stage0.sff\n")
-
-	_, err := SerializeDef(malformed, Stage{})
-	if err == nil {
-		t.Fatalf("expected an error for a malformed original .def, got nil")
-	}
-	if !strings.Contains(err.Error(), "stage:") {
-		t.Fatalf("expected error to mention the stage package's own diagnostic, got: %v", err)
-	}
-}
-
 // TestSerializeDef_NoEdits_NilVsEmptySlicesDoNotCountAsEdited verifies that a
 // caller round-tripping the baseline through JSON — where an absent/empty
 // Elements slice becomes a non-nil empty slice instead of staying nil — is

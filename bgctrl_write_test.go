@@ -235,13 +235,6 @@ func TestSerializeDef_ParamValueThatCannotBeWritten_ReturnsAnError(t *testing.T)
 	}
 }
 
-func TestSerializeDef_MalformedOriginal_ReturnsError(t *testing.T) {
-	_, err := SerializeDef([]byte("[BGCtrlDef x\nlooptime = 1\n"), Stage{})
-	if err == nil {
-		t.Fatal("expected an error for a malformed original")
-	}
-}
-
 const looptimeParamSrc = "[Info]\nname = \"Test\"\n\n; group comment\n[BGCtrlDef a]\nctrlID = 1 ; group id\n\n; controller comment\n[BGCtrl 1]\ntype = visible\nlooptime = 30 ; a param here\nvalue = 1 ; keep me\n\n[Shadow]\ncolor = 0,0,0\n"
 
 func editLooptimeParamStage(t *testing.T, mutate func(c *BGCtrl)) string {

@@ -155,28 +155,6 @@ whatever = 1
 	}
 }
 
-func TestParse_MalformedActionHeader_ReturnsLineNumberedError(t *testing.T) {
-	src := "[Begin Action]\n0,0, 0,0, 1\n"
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error")
-	}
-	if !strings.Contains(err.Error(), "line 1") {
-		t.Errorf("expected error to mention line 1, got: %v", err)
-	}
-}
-
-func TestParse_MalformedFrameLine_TooFewFields_ReturnsLineNumberedError(t *testing.T) {
-	src := "[Begin Action 1]\n0,0,0\n"
-	_, err := Parse(strings.NewReader(src))
-	if err == nil {
-		t.Fatal("expected an error")
-	}
-	if !strings.Contains(err.Error(), "line 2") {
-		t.Errorf("expected error to mention line 2, got: %v", err)
-	}
-}
-
 // A line starting with a letter is not a frame for Ikemen GO (anim.go:47-49):
 // it is skipped, not an error.
 func TestParse_LineStartingWithALetter_IsSkippedNotAFrame(t *testing.T) {

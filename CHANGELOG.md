@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-25
+
+### Added
+
+- `BGdef.ClearColor` and `BGdef.DebugBG` (`bgclearcolor` and `debugbg` of `[BGDef]`), the colour behind the layers: read, written back and given by `load` (`bgDef.clearColor`, `bgDef.debugBG`). 116 of the 676 distinct stages of two real collections write `debugbg = 1`, which Ikemen GO shows as magenta; none writes a colour other than black.
+- `Stage.DisplayName`, `MugenVersion` and `IkemenVersion` (`[Info]`, as written), and `Stage.Versions()`, which reads the versions as Ikemen GO does; `load` gives them too, with `versions` as numbers. `HasBGDef` (`hasBGDef` in `load`'s answer) tells a stage from another `.def`, `SectionSources` (`sectionSources` in the module) gives the lines of each section and key read, and `ResolveScaling` the `[Scaling]` in effect. docs/api.md says what each second reading of a stage's `.def` in the other repositories is replaced by.
+- `BGElement.PositionLink` and `BGElement.MaskWindow` (`positionlink`, `maskwindow`), applied by `ResolveBGCtrlState`, `PlaceBGElement(s)` and `ResolvedZOffset`: a linked layer was drawn at its own start (240 px too high on the real stage rbff-south-station).
+- `BGCtrlDef.NoHeader`: the `[BGCtrl]` sections before any `[BGCtrlDef]` are read, as a first group.
+
+### Changed
+
+- `BGElement.StartX` and `StartY` are `float64` (they were `int`): the fraction of a `start` is kept, as Ikemen GO keeps it. The JSON stays a number. A Go caller that needs an integer converts.
+- `Parse`, `ParseDocument`, `load` and `save` refuse no text any more: what Ikemen GO skips is skipped (a header that does not close with its lines, a frame line with fewer than 5 fields, a `[Model]` `offset` or `scale` from its first part that is not a number). Only a reader that fails is an error.
+- `Serialize` writes the versions the stage has. A stage with none that does not floor the camera still gets `mugenversion = 1.1`.
+
+### Fixed
+
+- A byte order mark no longer hides the first section: four real stages had no name, author or version. A save keeps the mark.
+- A line over 64 KiB no longer ends the reading without an error.
+- Sections are named as Ikemen GO names them: `[Info ]` and `[ Info]` are not `[Info]`, a header ends at its first `]`, and `[BGCtrlDef<tab>name]` is not a group.
+- An action number written twice is read, and edited, from its first block, as in Ikemen GO: it was the last one (six real stages, `XXNEZUMIXX` among them).
+- An edit that makes a layer or a controller equal to the one next to it changes its own line only: the save read it as one removed and one added, and moved their comments (four real stages, GGXXS_A.D.2172 among them, repeat a layer with one sprite number changed).
+- A file without an `[Info]` section does not floor the camera position of its layers, as in Ikemen GO.
+- Players 3 to 8 start at the depth of player 1 or 2 when their `pNstartz` is absent (24 real stages).
+
 ## [0.40.0] - 2026-12-25
 
 ### Added
@@ -353,7 +378,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.40.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.41.0...HEAD
+[0.41.0]: https://github.com/openkakutou/stage/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/openkakutou/stage/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/openkakutou/stage/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/openkakutou/stage/compare/v0.37.0...v0.38.0

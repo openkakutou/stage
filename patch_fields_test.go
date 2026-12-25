@@ -107,7 +107,10 @@ func playerInfoText() string {
 const fieldsFixtureTop = `; fixture: every key the model writes, odd spacing, comments
 [Info]
 name = "Test Stage" ; the name
+displayname = Shown Name
 author = Someone Else
+mugenversion = 1.0 ; engine
+ikemenversion = 1.0
 round2def = stages/two.def
 roundloop = 1
 unknown = kept
@@ -119,6 +122,8 @@ bgvolume = 100
 [BGDef]
 spr = stage.sff
 model = stage.glb
+bgclearcolor = 10, 20, 30
+debugbg = 1
 
 [Model]
 offset = 1, 2, 3
@@ -198,6 +203,7 @@ id = 5
 spriteno = 1, 2
 layerno = 1
 start = 10, 20
+positionlink = 1
 delta = 0.5, 0.6
 tile = 1, 2
 tilespacing = 3, 4
@@ -212,6 +218,7 @@ velocity = 1.5, 2.5
 sin.x = 10, 20, 30
 sin.y = 11, 21, 31
 window = 1, 2, 3, 4
+maskwindow = 5, 6, 7, 8
 windowdelta = 0.4, 0.5
 trans = add
 alpha = 100, 50
@@ -276,6 +283,13 @@ func stageFieldRows() []fieldRow {
 	rows := []fieldRow{
 		row("Name", func(s *Stage) { s.Name = "Other" }, "name = \"Test Stage\" ; the name\n", "name = \"Other\" ; the name\n"),
 		row("Author", func(s *Stage) { s.Author = "Another" }, "author = Someone Else\n", "author = Another\n"),
+		row("DisplayName", func(s *Stage) { s.DisplayName = "Other" }, "displayname = Shown Name\n", "displayname = Other\n"),
+		row("MugenVersion", func(s *Stage) { s.MugenVersion = "1.1" }, "mugenversion = 1.0 ; engine\n", "mugenversion = 1.1 ; engine\n"),
+		row("IkemenVersion", func(s *Stage) { s.IkemenVersion = "" }, "ikemenversion = 1.0\n", ""),
+		row("BGdef.ClearColor.R", func(s *Stage) { s.BGdef.ClearColor.R = 11 }, "bgclearcolor = 10, 20, 30\n", "bgclearcolor = 11, 20, 30\n"),
+		row("BGdef.ClearColor.G", func(s *Stage) { s.BGdef.ClearColor.G = 21 }, "bgclearcolor = 10, 20, 30\n", "bgclearcolor = 10, 21, 30\n"),
+		row("BGdef.ClearColor.B", func(s *Stage) { s.BGdef.ClearColor = RGB{} }, "bgclearcolor = 10, 20, 30\n", ""),
+		row("BGdef.DebugBG", func(s *Stage) { s.BGdef.DebugBG = false }, "debugbg = 1\n", ""),
 		row("RoundDefs", func(s *Stage) { s.RoundDefs[0].File = "stages/three.def" }, "round2def = stages/two.def\n", "round2def = stages/three.def\n"),
 		row("RoundLoop", func(s *Stage) { s.RoundLoop = false }, "roundloop = 1\n", ""),
 		row("MusicFile", func(s *Stage) { s.MusicFile = "sound/new.mp3" }, "bgmusic = sound/theme.mp3 ; music\n", "bgmusic = sound/new.mp3 ; music\n"),
@@ -567,6 +581,11 @@ func elementFieldRows() []fieldRow {
 		elementRow(0, "Window[1]", func(e *BGElement) { e.Window[1] = 6 }, "window = 1, 2, 3, 4\n", "window = 1, 6, 3, 4\n", para),
 		elementRow(0, "Window[2]", func(e *BGElement) { e.Window[2] = 7 }, "window = 1, 2, 3, 4\n", "window = 1, 2, 7, 4\n", para),
 		elementRow(0, "Window[3]", func(e *BGElement) { e.Window[3] = 8 }, "window = 1, 2, 3, 4\n", "window = 1, 2, 3, 8\n", para),
+		elementRow(0, "PositionLink", func(e *BGElement) { e.PositionLink = false }, "positionlink = 1\n", "", para),
+		elementRow(0, "MaskWindow[0]", func(e *BGElement) { e.MaskWindow[0] = 1 }, "maskwindow = 5, 6, 7, 8\n", "maskwindow = 1, 6, 7, 8\n", para),
+		elementRow(0, "MaskWindow[1]", func(e *BGElement) { e.MaskWindow[1] = 1 }, "maskwindow = 5, 6, 7, 8\n", "maskwindow = 5, 1, 7, 8\n", para),
+		elementRow(0, "MaskWindow[2]", func(e *BGElement) { e.MaskWindow[2] = 1 }, "maskwindow = 5, 6, 7, 8\n", "maskwindow = 5, 6, 1, 8\n", para),
+		elementRow(0, "MaskWindow[3]", func(e *BGElement) { e.MaskWindow = nil }, "maskwindow = 5, 6, 7, 8\n", "", para),
 		elementRow(0, "WindowDeltaX", func(e *BGElement) { e.WindowDeltaX = 0.45 }, "windowdelta = 0.4, 0.5\n", "windowdelta = 0.45, 0.5\n", para),
 		elementRow(0, "WindowDeltaY", func(e *BGElement) { e.WindowDeltaY = 0.55 }, "windowdelta = 0.4, 0.5\n", "windowdelta = 0.4, 0.55\n", para),
 		elementRow(0, "Trans", func(e *BGElement) { e.Trans = ptrTo("sub") }, "trans = add\n", "trans = sub\n", para),

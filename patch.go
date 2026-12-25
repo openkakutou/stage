@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/openkakutou/stage/internal/textbom"
 )
 
 // This file saves an edited Stage into the bytes of the file it was read from
@@ -24,18 +26,6 @@ import (
 // model holds them. The result is parsed again and must give the model asked
 // for.
 
-// sectionKind says how Parse reads a section of the original.
-type sectionKind int
-
-const (
-	kindNamed   sectionKind = iota // the first section of a name: [Info], [Camera]...
-	kindElement                    // [BG <name>]
-	kindCtrlDef                    // [BGCtrlDef <name>]
-	kindCtrl                       // [BGCtrl <n>] after a [BGCtrlDef]
-	kindAction                     // [Begin Action N]
-	kindIgnored                    // a later section of a name, or a [BGCtrl] before any [BGCtrlDef]
-)
-
 // keyLine is a key line Parse reads.
 type keyLine struct {
 	id   string // the key within its section: lower case, "key#n" for the nth BGCtrl parameter of that name
@@ -47,7 +37,8 @@ type keyLine struct {
 // textSection is a section of a text, found the way Parse finds it.
 type textSection struct {
 	kind     sectionKind
-	name     string // kindNamed: lower case inner text; kindElement, kindCtrlDef: the name; kindAction: the number
+	name     string // kindNamed: lower case; kindElement, kindCtrlDef: the name
+	action   int    // kindAction: the number
 	group    int    // kindCtrlDef, kindCtrl: the group it belongs to
 	begin    int    // first line: the comment lines right above the header belong to the section
 	header   int
@@ -61,7 +52,7 @@ type textSection struct {
 // section of a name is read, which line of a key is read.
 func scanSections(lines []string) []textSection {
 	var sections []textSection
-	named := map[string]bool{}
+	headers := newHeaderReader(stageBackgroundName)
 	groups := -1
 	current := -1
 	seen := map[string]bool{}
@@ -72,11 +63,12 @@ func scanSections(lines []string) []textSection {
 			continue
 		}
 		if strings.HasPrefix(line, "[") {
-			if !strings.HasSuffix(line, "]") {
-				current = -1
-				continue
+			header := headers.read(line)
+			startsGroup := header.kind == kindCtrlDef || (header.kind == kindCtrl && groups < 0)
+			if startsGroup {
+				groups++
 			}
-			sec := classifySection(line, named, &groups)
+			sec := textSection{kind: header.kind, name: header.name, action: header.action, group: groups}
 			sec.header, sec.begin, sec.last = i, i, i
 			sections = append(sections, sec)
 			current = len(sections) - 1
@@ -116,34 +108,6 @@ func scanSections(lines []string) []textSection {
 // isCommentLine reports whether a line holds a comment and nothing else.
 func isCommentLine(line string) bool {
 	return strings.HasPrefix(strings.TrimSpace(line), ";")
-}
-
-// classifySection reads a header line the way Parse does. named holds the
-// names of the sections met, groups the index of the last BGCtrlDef.
-func classifySection(line string, named map[string]bool, groups *int) textSection {
-	raw := strings.TrimSpace(line[1 : len(line)-1])
-	if name, ok := bgElementName(raw, stageBackgroundName); ok {
-		return textSection{kind: kindElement, name: name}
-	}
-	if kind, name, ok := bgCtrlHeader(raw, stageBackgroundName); ok {
-		if kind == sectionBGCtrlDef {
-			*groups++
-			return textSection{kind: kindCtrlDef, name: name, group: *groups}
-		}
-		if *groups < 0 {
-			return textSection{kind: kindIgnored}
-		}
-		return textSection{kind: kindCtrl, group: *groups}
-	}
-	if m := actionHeaderPattern.FindStringSubmatch(line); m != nil {
-		return textSection{kind: kindAction, name: strconv.Itoa(atoi(m[1]))}
-	}
-	lower := strings.ToLower(raw)
-	if named[lower] {
-		return textSection{kind: kindIgnored}
-	}
-	named[lower] = true
-	return textSection{kind: kindNamed, name: lower}
 }
 
 // keyIdentity says whether Parse reads a key line of a section of this kind,
@@ -237,7 +201,7 @@ func renameHeader(line, name string) string {
 		body, comment = body[:i], body[i:]
 	}
 	open := strings.IndexByte(body, '[')
-	closing := strings.LastIndexByte(body, ']')
+	closing := open + strings.IndexByte(body[open:], ']')
 	inner := body[open+1 : closing]
 	rest := strings.TrimLeft(inner, " \t")
 	lead := inner[:len(inner)-len(rest)]
@@ -377,7 +341,7 @@ type oracle struct {
 
 func newOracle(s Stage) (oracle, error) {
 	var buf bytes.Buffer
-	if err := Serialize(&buf, s); err != nil {
+	if err := writeStage(&buf, s); err != nil {
 		return oracle{}, fmt.Errorf("stage: writing the stage to compare it: %w", err)
 	}
 	lines := splitLines(buf.String())
@@ -519,7 +483,9 @@ type unit struct {
 // returns, for each edited unit, the baseline unit it is or -1. Units equal in
 // both texts in the same order come first, then (when units may move) equal
 // ones out of order and ones with the same title, then the ones left between
-// two such units are paired in order: an edit in place.
+// two such units are paired in order: an edit in place. When editing the units
+// where they are explains the difference as well (see editedInPlace), each is
+// itself.
 func matchUnits(base, edited []unit, canMove bool) []int {
 	from := make([]int, len(edited))
 	for j := range from {
@@ -527,6 +493,12 @@ func matchUnits(base, edited []unit, canMove bool) []int {
 	}
 	used := make([]bool, len(base))
 	anchors := longestCommon(base, edited)
+	if editedInPlace(base, edited, len(anchors)) {
+		for j := range from {
+			from[j] = j
+		}
+		return from
+	}
 	for _, a := range anchors {
 		from[a[1]] = a[0]
 		used[a[0]] = true
@@ -571,6 +543,35 @@ func matchUnits(base, edited []unit, canMove bool) []int {
 		previousBase, previousEdited = a[0], a[1]
 	}
 	return from
+}
+
+// editedInPlace reports whether the edited units are the baseline's, in their
+// places, some of them edited: there are as many, no fewer are equal place by
+// place than the common units in order, and it is not the same units in another
+// order. An edit that makes a unit equal to its neighbour would otherwise read as
+// one removed and one added.
+func editedInPlace(base, edited []unit, common int) bool {
+	if len(base) != len(edited) {
+		return false
+	}
+	equal := 0
+	count := map[unit]int{}
+	for i := range base {
+		if base[i] == edited[i] {
+			equal++
+		}
+		count[base[i]]++
+		count[edited[i]]--
+	}
+	if equal < common {
+		return false
+	}
+	for _, n := range count {
+		if n != 0 {
+			return true
+		}
+	}
+	return equal == len(base)
 }
 
 // longestCommon returns the longest run of units equal in both lists, in
@@ -717,7 +718,8 @@ func (p *patcher) lastNamed() int {
 	return named[len(named)-1]
 }
 
-// group is a [BGCtrlDef] section and the [BGCtrl] sections after it.
+// group is a [BGCtrlDef] section and the [BGCtrl] sections after it. def is -1
+// for the controllers before any [BGCtrlDef] (BGCtrlDef.NoHeader).
 type group struct {
 	def   int
 	ctrls []int
@@ -730,6 +732,9 @@ func groupsOf(sections []textSection) []group {
 		case kindCtrlDef:
 			groups = append(groups, group{def: i})
 		case kindCtrl:
+			if len(groups) == 0 {
+				groups = append(groups, group{def: -1})
+			}
 			groups[sec.group].ctrls = append(groups[sec.group].ctrls, i)
 		}
 	}
@@ -737,12 +742,25 @@ func groupsOf(sections []textSection) []group {
 }
 
 func (g group) sections() []int {
+	if g.def < 0 {
+		return g.ctrls
+	}
 	return append([]int{g.def}, g.ctrls...)
+}
+
+// title is the name of a group, "" without a header.
+func (o oracle) title(g group) string {
+	if g.def < 0 {
+		return ""
+	}
+	return lossy(o.sections[g.def].name)
 }
 
 func (o oracle) groupBody(g group) string {
 	var b strings.Builder
-	b.WriteString(o.body(o.sections[g.def]))
+	if g.def >= 0 {
+		b.WriteString(o.body(o.sections[g.def]))
+	}
 	for _, c := range g.ctrls {
 		b.WriteString("\n[BGCtrl]\n")
 		b.WriteString(o.body(o.sections[c]))
@@ -768,12 +786,12 @@ func (p *patcher) patchGroups(base, edited oracle) error {
 	}
 	baseUnits := make([]unit, len(baseGroups))
 	for i, g := range baseGroups {
-		baseUnits[i] = unit{body: base.groupBody(g), title: lossy(base.sections[g.def].name)}
+		baseUnits[i] = unit{body: base.groupBody(g), title: base.title(g)}
 	}
 	editedUnits := make([]unit, len(editedGroups))
 	texts := make([]string, len(editedGroups))
 	for j, g := range editedGroups {
-		editedUnits[j] = unit{body: edited.groupBody(g), title: lossy(edited.sections[g.def].name)}
+		editedUnits[j] = unit{body: edited.groupBody(g), title: edited.title(g)}
 		texts[j] = edited.groupText(g, p)
 	}
 	from := matchUnits(baseUnits, editedUnits, false)
@@ -792,7 +810,9 @@ func (p *patcher) patchGroups(base, edited oracle) error {
 
 // patchGroup handles one group kept: its own keys and its controllers.
 func (p *patcher) patchGroup(orig group, base oracle, b group, edited oracle, e group) {
-	p.diffPair(p.sections[orig.def], base.sections[b.def], edited.sections[e.def])
+	if orig.def >= 0 && b.def >= 0 && e.def >= 0 {
+		p.diffPair(p.sections[orig.def], base.sections[b.def], edited.sections[e.def])
+	}
 	baseUnits := make([]unit, len(b.ctrls))
 	for i, at := range b.ctrls {
 		baseUnits[i] = unit{body: base.body(base.sections[at])}
@@ -816,14 +836,13 @@ func (p *patcher) patchGroup(orig group, base oracle, b group, edited oracle, e 
 	}
 }
 
-// patchAnimations handles the [Begin Action N] blocks: the last block of a
+// patchAnimations handles the [Begin Action N] blocks: the first block of a
 // number is the one Parse reads.
 func (p *patcher) patchAnimations(base, edited map[int]BGAnimation) {
 	blocks := map[int][]int{}
 	for i, sec := range p.sections {
 		if sec.kind == kindAction {
-			n := atoi(sec.name)
-			blocks[n] = append(blocks[n], i)
+			blocks[sec.action] = append(blocks[sec.action], i)
 		}
 	}
 	var numbers []int
@@ -849,9 +868,9 @@ func (p *patcher) patchAnimations(base, edited map[int]BGAnimation) {
 				p.drop[i] = true
 			}
 		case len(at) > 0 && inBase:
-			p.block[at[len(at)-1]] = p.editedBlock(at[len(at)-1], n, b, e)
+			p.block[at[0]] = p.editedBlock(at[0], n, b, e)
 		case len(at) > 0:
-			p.block[at[len(at)-1]] = p.animationText(n, e)
+			p.block[at[0]] = p.animationText(n, e)
 		default:
 			last := len(p.sections) - 1
 			p.insert[last] = append(p.insert[last], p.animationText(n, e))
@@ -986,9 +1005,11 @@ func (p *patcher) hasBlock(i int) bool {
 // other. A key the edited text no longer has loses its line; if the text made
 // does not read back as edited (a key Serialize leaves out because of another
 // field, a sprite next to an action, may still be needed), it is made again
-// with every line kept. When neither text reads back as edited, the error names
-// the first field that differs in the first.
-func patchOriginal(original []byte, baseline, edited Stage) ([]byte, error) {
+// with every line kept, then with the camera rounding written. When no text reads
+// back as edited, the error names the first field that differs in the first.
+// The byte order mark is no part of the text: it is put back.
+func patchOriginal(source []byte, baseline, edited Stage) ([]byte, error) {
+	mark, original := textbom.Split(source)
 	base, err := newOracle(baseline)
 	if err != nil {
 		return nil, err
@@ -999,13 +1020,29 @@ func patchOriginal(original []byte, baseline, edited Stage) ([]byte, error) {
 	}
 	patched, err := buildPatch(original, baseline, edited, base, wanted, false)
 	if err == nil {
-		return patched, nil
+		return withMark(mark, patched), nil
 	}
 	patched, again := buildPatch(original, baseline, edited, base, wanted, true)
+	if again == nil {
+		return withMark(mark, patched), nil
+	}
+	// A file without [Info] does not floor the camera; given one by the edit, it
+	// needs a [BGDef] "roundpos" to say so, which the baseline text then lacks.
+	unrounded := baseline
+	unrounded.BGdef.RoundPos = oldMugenStage(baseline)
+	base, again = newOracle(unrounded)
 	if again != nil {
 		return nil, err
 	}
-	return patched, nil
+	patched, again = buildPatch(original, baseline, edited, base, wanted, false)
+	if again != nil {
+		return nil, err
+	}
+	return withMark(mark, patched), nil
+}
+
+func withMark(mark, text []byte) []byte {
+	return append(append([]byte{}, mark...), text...)
 }
 
 func buildPatch(original []byte, baseline, edited Stage, base, wanted oracle, keep bool) ([]byte, error) {

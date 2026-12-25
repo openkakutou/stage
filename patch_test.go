@@ -65,12 +65,12 @@ func TestSerializeDef_RepeatedSectionsAndKeys_ChangesTheLineIkemenGOReads(t *tes
 }
 
 func TestSerializeDef_SectionAndKeyNamesInAnyCase_AreFound(t *testing.T) {
-	original := "[ CAMERA ]\nBoundLeft=1 ;c\nBOUNDRIGHT\t=\t5\n"
+	original := "[CAMERA]\nBoundLeft=1 ;c\nBOUNDRIGHT\t=\t5\n"
 	got := saveEdit(t, original, func(s *Stage) {
 		s.CameraBounds.Left = 2
 		s.CameraBounds.Right = 6
 	})
-	wantText(t, got, "[ CAMERA ]\nBoundLeft=2 ;c\nBOUNDRIGHT\t=\t6\n")
+	wantText(t, got, "[CAMERA]\nBoundLeft=2 ;c\nBOUNDRIGHT\t=\t6\n")
 }
 
 func TestSerializeDef_ValueWithSeveralParts_KeepsTheOnesNotEdited(t *testing.T) {
@@ -233,7 +233,7 @@ func TestSerializeDef_ElementRenamed_ChangesItsHeaderOnly(t *testing.T) {
 func TestSerializeDef_ElementAddedToAFileWithoutElements_GoesAfterItsLastSection(t *testing.T) {
 	original := "[BGDef]\nspr = s.sff\n\n[Begin Action 1]\n0,0, 0,0, 1\n"
 	got := saveEdit(t, original, func(s *Stage) {
-		s.Elements = []BGElement{{RoundPos: true, Name: "n", Type: BGElementDummy, NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}}
+		s.Elements = []BGElement{{Name: "n", Type: BGElementDummy, NoSprite: true, NoAction: true, DeltaX: 1, DeltaY: 1, ScaleStartX: 1, ScaleStartY: 1, XScaleTop: 1, XScaleBottom: 1}}
 	})
 	wantText(t, got, "[BGDef]\nspr = s.sff\n\n[BG n]\ntype = dummy\nlayerno = 0\nstart = 0,0\ndelta = 1,1\ntile = 0,0\ntilespacing = 0,0\nscalestart = 1,1\nscaledelta = 0,0\nxscale = 1,1\n\n[Begin Action 1]\n0,0, 0,0, 1\n")
 }
@@ -336,4 +336,25 @@ func TestSerializeDef_StageWithoutOriginal_IsWrittenWholeAsSerializeDoes(t *test
 	if !bytes.Equal(got, whole.Bytes()) {
 		t.Errorf("got\n%s\nwant\n%s", got, whole.Bytes())
 	}
+}
+
+// Real stages repeat a layer with one value changed (GGXXS_A.D.2172): an edit
+// that makes a layer equal to its neighbour is still an edit of its own line, not
+// a removal and an addition around the neighbour.
+func TestSerializeDef_ElementEditedIntoItsNeighbour_ChangesItsOwnLineOnly(t *testing.T) {
+	original := "; first\n[BG]\ntype = normal\nspriteno = 2, 0 ; a\n\n; second\n[BG]\ntype = normal\nspriteno = 2, 1 ; b\n\n; third\n[BG]\ntype = normal\nspriteno = 2, 2 ; c\n"
+	got := saveEdit(t, original, func(s *Stage) { s.Elements[0].Sprite.Image = 1 })
+	wantText(t, got, strings.Replace(original, "2, 0 ; a", "2, 1 ; a", 1))
+
+	controllers := "[BGCtrlDef g]\n; first\n[BGCtrl 1]\ntype = visible\nvalue = 0 ; a\n; second\n[BGCtrl 2]\ntype = visible\nvalue = 1 ; b\n"
+	got = saveEdit(t, controllers, func(s *Stage) { s.BGCtrlDefs[0].Controllers[0].Params[0].Value = "1" })
+	wantText(t, got, strings.Replace(controllers, "0 ; a", "1 ; a", 1))
+}
+
+func TestSerializeDef_TwoElementsSwapped_MoveWithTheirComments(t *testing.T) {
+	original := "[BGdef]\nspr = a.sff\n\n; first\n[BG a]\ntype = normal\nspriteno = 1,0\n\n; second\n[BG b]\ntype = normal\nspriteno = 2,0\n\n; third\n[BG c]\ntype = normal\nspriteno = 3,0\n\n"
+	got := saveEdit(t, original, func(s *Stage) {
+		s.Elements = []BGElement{s.Elements[2], s.Elements[1], s.Elements[0]}
+	})
+	wantText(t, got, "[BGdef]\nspr = a.sff\n\n; third\n[BG c]\ntype = normal\nspriteno = 3,0\n\n; second\n[BG b]\ntype = normal\nspriteno = 2,0\n\n; first\n[BG a]\ntype = normal\nspriteno = 1,0\n\n")
 }

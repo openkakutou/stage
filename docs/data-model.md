@@ -20,6 +20,8 @@ defines.
 | Field | Type | Meaning |
 |---|---|---|
 | `Name` | `string` | The stage's display name (`.def` `[Info]` `name`), empty if the file has no `[Info]` section or omits the key |
+| `DisplayName` | `string` | The name the stage select shows in the place of `Name` (`.def` `[Info]` `displayname`), empty when absent |
+| `MugenVersion`, `IkemenVersion` | `string` | `.def` `[Info]` `mugenversion` and `ikemenversion` as written, empty when absent. `Versions()` reads them as Ikemen GO does |
 | `Author` | `string` | The stage's author/creator (`.def` `[Info]` `author`), empty if the file has no `[Info]` section or omits the key |
 | `MusicFile` | `string` | Path to the stage's background music file (`.def` `[Music]` `bgmusic`), relative to the stage's own folder — empty if the file has no `[Music]` section, omits the key, or leaves it blank |
 | `BGdef` | `BGdef` | Stage-level settings (sprite sheet, coordinate space, ground level, camera zoom range) |
@@ -28,10 +30,10 @@ defines.
 | `CameraBounds` | `CameraBounds` | The box the camera's own position is clamped to |
 | `StageBoundaries` | `StageBoundaries` | The x-range (and, for a model-based stage, z-range) characters are allowed to move within |
 | `Model` | `Model` | 3D model placement/lighting settings (Ikemen GO extension, zero-valued unless `BGdef.ModelFile` is set) |
-| `Scaling` | `Scaling` | 3D perspective-scaling settings (Ikemen GO extension, zero-valued unless `BGdef.ModelFile` is set) |
+| `Scaling` | `Scaling` | Perspective-scaling settings as written (`DefaultScaling()` when absent); `ResolveScaling(s)` gives the ones in effect |
 | `Shadow` | `FighterImage` | The fighters' shadow (`[Shadow]`), Ikemen GO's defaults when absent |
 | `Reflection` | `Reflection` | The fighters' reflection (`[Reflection]`), Ikemen GO's defaults when absent |
-| `PlayerStartZ` | `PlayerStartZ` | Each player's starting depth (Z) position (Ikemen GO extension, zero-valued unless `BGdef.ModelFile` is set) |
+| `PlayerStartZ` | `PlayerStartZ` | Each player's starting depth (Z) position (Ikemen GO extension) |
 
 ## `BGdef`
 
@@ -41,6 +43,9 @@ Stage-level settings, sourced from the `.def` `[BGDef]`, `[StageInfo]`, and
 | Field | `.def` origin | Meaning |
 |---|---|---|
 | `SpriteFile` | `[BGDef]` `spr` | Path to the stage's `.sff` sprite sheet |
+| `ClearColor` | `[BGDef]` `bgclearcolor` | `RGB`: the colour the view is filled with before the stage is drawn, black when absent. Each channel is the low byte of the number written, as Ikemen GO draws it (system.go:3716) |
+| `DebugBG` | `[BGDef]` `debugbg` | `true` makes that colour 255,0,255 whatever `ClearColor` is (system.go:3713). A fighter's `nobg` flag makes it black |
+| `RoundPos` | computed by `Parse` from `[BGDef]` `roundpos`, else the versions of `[Info]` (`false` without that section) | Whether the layers floor the camera position |
 | `LocalCoordWidth`, `LocalCoordHeight` | `[StageInfo]` `localcoord` | Coordinate space element positions are expressed in |
 | `ZOffset` | `[StageInfo]` `zoffset` | Ground level's vertical distance from the top of the local coordinate space, as written |
 | `ResolvedZOffset` | computed by `Parse` | The ground line Ikemen GO uses: for a stage with a model file and a `[Model]` section, the one worked out from the model's place (see "3D stage extension"), whatever `zoffset` says; otherwise `ZOffset`; plus the `zoffsetlink` element's start. Read this, not `ZOffset`, to place the fighters |
@@ -99,7 +104,8 @@ The `X` defaults of players 1 and 2 and the spacing are multiplied by the
 localcoord width over 320 when it is not 320; a written value is not scaled.
 Players 3 and up take their defaults only when the file has a `[PlayerInfo]`
 section; without one they are `0`. `p9` to `p12` (attached characters) are not
-read. A start z is in `PlayerStartZ` as before.
+read. A start z is in `PlayerStartZ`: `0` for players 1 and 2 when absent, that
+of player 1 or 2 for the others of their side.
 
 ## `Shadow` and `Reflection`
 
@@ -160,13 +166,15 @@ different subset of the remaining fields.
 | `Video` | `path`, `volume`, `scalemode`, `scalefilter`, `loop` | A video element's keys as written (`BGVideo`: `Path`, and `Volume`, `ScaleMode`, `ScaleFilter`, `Loop` as pointers, nil when absent; Ikemen GO's defaults are volume 100, and it refuses an unknown scale mode or filter). Read for `type = video` only (stage.go:236-307) |
 | `NoAction` | absence of `actionno` | `true` when no `actionno` was read; tells an Anim element given only a sprite from one given action 0 |
 | `LayerNo` | `layerno` | Draw order relative to characters: `0` behind, `1` in front |
-| `StartX`, `StartY` | `start` | Starting position, in local coordinate units |
+| `StartX`, `StartY` | `start` | Starting position, in local coordinate units, fractions included |
+| `PositionLink` | `positionlink` | The element follows the nearest one before it that has no `positionlink`: its start is counted from that one's, it scrolls by that one's delta, moves by that one's velocity unless it writes its own, and takes that one's sine too. `StartX`, `DeltaX`... stay as written: `ResolveBGCtrlState`, `PlaceBGElements` and `ResolvedZOffset` apply the link |
 | `DeltaX`, `DeltaY` | `delta` | Scroll ratio per unit of camera movement (fractional — this is how parallax depth is expressed) |
 | `TileX`, `TileY` | `tile` | Tiling repetition per axis: `0` none, `1` infinite, `>1` a fixed count |
 | `TileSpacingX`, `TileSpacingY` | `tilespacing` | Pixel gap between repeated tiles |
 | `YScaleStart` | `yscalestart` | Parallax only: the vertical scale reference, a `*float64`; `nil` when absent, and Ikemen GO then uses `DefaultYScaleStart` (`100`, stage.go:181). Applied as `100 / (YScaleStart + YScaleDelta * camera height)` (stage.go:663-667) |
 | `YScaleDelta` | `yscaledelta` | Parallax only: change of the vertical scale per unit of camera height; `0` when absent. Read next to `YScaleStart` |
 | `Window` | `window` | A `*[4]int` (x1, y1, x2, y2, inclusive): clipping rectangle. `nil` when absent or given fewer than four values, which Ikemen GO ignores: no clipping |
+| `MaskWindow` | `maskwindow` | A `*[4]int`: the same rectangle with x counted from the middle of the view and the far corner left out. Takes the place of `Window` when both are written |
 | `WindowDeltaX`, `WindowDeltaY` | `windowdelta` | How the window moves with the camera; `0` when absent |
 | `WidthTop`, `WidthBottom` | `width` (parallax only) | A parallax element's width at its top and bottom edges, in stage units; `0` when absent |
 | `VelocityX`, `VelocityY` | `velocity` | The element's own starting velocity, stage units per tick; `ResolveBGCtrlState` moves the element by it |
@@ -309,6 +317,11 @@ position:
 `TopZ`/`BottomZ` are a different concept from `StageBoundaries.TopBound`/
 `BottomBound` — perspective-scaling anchor points, not a movement clamp —
 named to stay clearly distinct from them despite both being Z-related.
+
+Ikemen GO ignores the section on a stage whose `mugenversion` is 1.0 or 1.1 and
+whose `ikemenversion` is under 1.0 (`src/stage.go:1330`), as 126 of the 676
+stages of the two real collections: `Scaling` holds what is written, and
+`ResolveScaling(s)` what is in effect.
 
 ### `PlayerStartZ`
 
