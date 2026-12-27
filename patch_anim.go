@@ -2,7 +2,7 @@ package stage
 
 import (
 	"fmt"
-	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -145,7 +145,7 @@ func frameLineText(original string, frame BGAnimFrame, eol string) string {
 		code := strings.TrimRight(original[:idx], " \t")
 		comment = strings.TrimRight(original[len(code):], "\r\n")
 	}
-	text := fmt.Sprintf("%d,%d, %d,%d, %d%s", frame.Sprite.Group, frame.Sprite.Image, frame.OffsetX, frame.OffsetY, frame.Time, frameFlipAndBlendSuffix(frame))
+	text := fmt.Sprintf("%d,%d, %d,%d, %d%s", frame.Sprite.Group, frame.Sprite.Image, frame.OffsetX, frame.OffsetY, frame.Time, frameSuffix(frame))
 	return indent + text + comment + eol
 }
 
@@ -259,5 +259,7 @@ func blockReadsAs(text string, number int, want BGAnimation) bool {
 	if len(got.Frames) == 0 && len(want.Frames) == 0 {
 		return true
 	}
-	return reflect.DeepEqual(got, want)
+	// The Interpolate lines of the block stay where they are: an editor that
+	// does not know them sends an animation without their lists.
+	return got.LoopStart == want.LoopStart && slices.Equal(got.Frames, want.Frames)
 }

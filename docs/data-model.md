@@ -207,12 +207,13 @@ identical underlying file syntax per MUGEN's stage documentation.
 Populated by `Parse` into `Stage.Animations`, keyed by action number — a
 block can appear anywhere in the file, not necessarily next to the
 element(s) that reference it. `Sprite`, `Time`, the frame's offset and flips and
-`Blend` are read from each frame line (see `.vibe/decisions/006`). See [docs/api.md](api.md#resolveanimationframe).
+`Blend`, scale and angle are read from each frame line (see `.vibe/decisions/006`). See [docs/api.md](api.md#resolveanimationframe).
 
 | Field | Type | Meaning |
 |---|---|---|
 | `Frames` | `[]BGAnimFrame` | The ordered sequence of displayed frames |
 | `LoopStart` | `int` | Index into `Frames` playback loops back to once the full sequence has played through once (`0`, the zero value, means "loop the whole sequence") |
+| `InterpolateOffset`, `InterpolateScale`, `InterpolateAngle`, `InterpolateBlend` | `[]int` | The frames an `Interpolate Offset`, `Scale`, `Angle` or `Blend` line stands before: the frame ahead moves to that one's value over its own time. An edit of a file leaves the lines where they are |
 
 ### `BGAnimFrame`
 
@@ -223,11 +224,13 @@ element(s) that reference it. `Sprite`, `Time`, the frame's offset and flips and
 | `OffsetX`, `OffsetY` | `int` | The frame's `x` and `y` as written (the third and fourth fields), which move the sprite's axis |
 | `FlipH`, `FlipV` | `bool` | The `H` and `V` letters of the flip field (sixth), which mirror the sprite about its axis |
 | `Blend` | `string` | The frame's transparency field as written (seventh field: `A`, `A1`, `AS128D64`, `S`, `SS…`, `SA`, `SAS…`); empty when absent |
+| `ScaleX`, `ScaleY`, `Angle` | `string` | The frame's own scale and angle as written (eighth to tenth fields); empty when absent |
 
 `ResolveAnimationFrame(anim BGAnimation, elapsedTicks int) SpriteRef`
 (see [docs/api.md](api.md#resolveanimationframe)) resolves which frame is
 current at a given elapsed tick count, honoring `LoopStart`;
-`ResolveBGAnimFrame` returns the whole frame.
+`ResolveBGAnimFrame` returns the whole frame as written, and `ResolveBGFrame`
+what is drawn of it at that tick.
 
 ## `BGCtrlDef` / `BGCtrl`
 

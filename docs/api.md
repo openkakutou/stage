@@ -431,8 +431,8 @@ for one camera and tick and allocates nothing when `out` has room, so a
 caller passes the previous result back.
 
 Inputs, all at the tick: the element's `BGLayerState` (`ResolveBGCtrlState`),
-the sprite it shows (`ResolveBGAnimFrame` for an action, then its size and
-axis from the `.sff`, with the frame's offset and flips: `BGSprite`), the `BGCamera` (`X` is Ikemen GO's
+the sprite it shows (`ResolveBGFrame` for an action, then its size and axis
+from the `.sff`: `BGSprite{...}.InFrame(frame)`), the `BGCamera` (`X` is Ikemen GO's
 `Pos[0]` and `Y` its `Pos[1]`, the height already times the zoom, down
 positive; `Zoom` is `Scale / BaseScale`) and the `BGView` (the game width and
 height, 320 by 240). Every position and size comes back in the view's pixels:
@@ -445,7 +445,9 @@ window off the view); the quad of one copy (`X`, `Y` the top-left, `Width`,
 `BottomX`, `BottomWidth`, each row lying on the line between the two edges);
 the tiles (`FirstX`..`FirstX+CountX-1` copies `StepX` apart on the top edge
 and `BottomStepX` on the bottom one, the same on y with `StepY`; only the
-copies that touch the view); the clip rectangle (`ClipX`, `ClipY`, `ClipW`,
+copies that touch the view); `Angle`, which turns each copy counter-clockwise
+about its own axis `PivotX`, `PivotY` (0 for nearly every layer: a caller that
+does not draw it shows the layer straight); the clip rectangle (`ClipX`, `ClipY`, `ClipW`,
 `ClipH`, within the view). Elements come in file order: draw those of one
 `layerno` in that order. The blend is `ResolveBGBlend`.
 
@@ -461,6 +463,7 @@ The rule, with its Ikemen GO lines:
 | parallax: `width` gives the top and bottom scales and `xofs`; `xscale` shears the bottom edge | stage.go:573-581, 592-593, 714-716 |
 | the sprite's corner from the axis | anim.go:1095-1126, render.go:875-877 |
 | the trapezoid and its convergence on the view's centre | render.go:786-800 |
+| a frame's own scale sizes the sprite about its axis, not its offset nor the tiles' step; its angle turns it | anim.go:933-952, 1002-1006, render.go:306-345, 477-478 @ v1.0.0 |
 | tiles: spacing (a sprite adds its size, an action does not, a parallax has none), `tile` 1 infinite, more a count | stage.go:437-453, anim.go:1100-1126, render.go:586-700, 880-905 |
 | window: moved by `windowdelta`, scaled by the zoom; `maskwindow` counts x from the middle and leaves its far corner out | stage.go:703-760 |
 | `positionlink`: the start counted from the element followed, its delta | stage.go:341-353, 1749-1756 |
@@ -468,7 +471,7 @@ The rule, with its Ikemen GO lines:
 | order: layer -1, 0, then the fighters, then layer 1 | system.go:3733-3790 |
 
 Not read, none being written by a stage of the quick-versus collection:
-`autoresizeparallax`, `xbottomzoomdelta`, `zoomscaledelta`, `xshear`, `angle`,
+`autoresizeparallax`, `xbottomzoomdelta`, `zoomscaledelta`, an element's own `xshear` and `angle`,
 the screen shake, a negative tile step.
 
 ```go
@@ -503,8 +506,33 @@ ticks elapsed in it, or the zero `BGAnimation` for a layer that shows one
 sprite. A `trans` of `add`, `add1`, `addalpha`, `sub` or `subadd` decides the
 blend (with `alpha` for the first four) and the frame's own is ignored; `none`,
 `default` or no `trans` draws the current frame's `Blend`. An action's
-`Interpolate Blend` is not read. `BGElement.Trans`, `Alpha` and `Mask` hold
+`Interpolate Blend` line moves the two weights toward the next frame's.
+`BGElement.Trans`, `Alpha` and `Mask` hold
 what is written, `nil` when absent, and a save writes only the ones present.
+
+## `Stage.GroundOffset`
+
+```go
+func (s Stage) GroundOffset(states []BGLayerState) float64
+```
+
+How far the element that `zoffsetlink` names has moved at the tick of `states`,
+in the stage's units, down positive, 0 without one. `BGdef.ResolvedZOffset` holds
+its start only: a game moves the fighters, and all that stands with them, by this
+offset times the camera's zoom (src/stage.go:1855-1858, src/camera.go:207-213 @
+v1.0.0).
+
+## `ResolveBGFrame`
+
+```go
+func ResolveBGFrame(anim BGAnimation, elapsedTicks int) BGFrame
+```
+
+The frame an action shows, as Ikemen GO draws it: sprite, flips, offset, and the
+frame's own scale and angle (1, 1 and 0 when it writes none), moved toward the
+next frame's by the action's `Interpolate Offset`, `Scale` and `Angle` lines over
+the frame's time (`UpdateInterpolation`, src/anim.go:717-783 @ v1.0.0).
+`ResolveBGAnimFrame` gives the frame as it is written.
 
 ## `ResolveAnimationFrame`
 
@@ -574,7 +602,7 @@ Returns, per element of `s.Elements` (same order), the state its `BGCtrl`
 controllers put it in at `tick`: `Name`, `Visible` and `Enabled` (default
 true), `OffsetX`/`OffsetY` (default 0), `AnimAction` (-1 = no override) and
 `AnimElapsed` (the ticks its animation has played: pass it to
-`ResolveBGAnimFrame`).
+`ResolveBGFrame`).
 
 The controllers are played one tick after the other, as Ikemen GO does
 (`bgCtrlAction` then `bgAction.action`, stage.go:1829-1850, 2034-2093 @
@@ -631,16 +659,25 @@ the start, or since an `anim` controller last ran (it restarts the animation
 on every tick it is active, `changeAnim`, stage.go:536-565); it, and the sine,
 stand still while the element is disabled (stage.go:2083-2092).
 
-The state at `tick` is the one after the `tick` first ticks with the controllers
-of tick `tick` applied: an effect of `time = 10` shows at tick 10, the position
-it moves by its velocity from tick 11. A picture of the real Ikemen GO at its
-frame `t` shows the controllers of stage time up to `t - 1` and the movement of
-`t` frames, so it equals tick `t` of this library except at the exact tick a
-controller fires, where the library already shows the controller. (Checked
-against the real program: the 50 visible controllers of EXShadowPokemonGym
-driving a row of 50 elements, at 13 ticks over 4 group loops, gave the same
-elements shown at each tick but the three where a controller fires, where
-the real picture was one controller behind.)
+The state at `tick` is what Ikemen GO draws once its stage has run the tick
+`tick`, the first being 0 (`Stage.action`, src/stage.go:1812-1866 @ v1.0.0): the
+controllers of that tick are applied, the velocity has moved the position
+`tick + 1` times, and the sine and the animation are read before the tick counts
+them. An effect of `time = 10` shows at tick 10, position included. A game that
+counts the ticks it has run asks for that number less one. (Checked against
+pictures of the real v1.0.0 at three ticks of 46 stages: decision `023`.)
+
+```mermaid
+sequenceDiagram
+    participant C as controllers of tick T
+    participant E as element
+    participant S as state at T
+    C->>E: visible, posset, velset, anim...
+    E->>E: position += velocity
+    E->>S: position + sine(sine time), animation time
+    E->>E: sine time + 1, animation time + 1
+```
+
 Not read: an `anim` to an action the stage does not declare, which Ikemen GO
 ignores (`changeAnim`), and a controller's own `positionlink`. Never errors or panics. Full
-rules: decisions `012`, `014`, `016` and `022`.
+rules: decisions `012`, `014`, `016`, `022` and `023`.

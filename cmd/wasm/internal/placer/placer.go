@@ -128,7 +128,7 @@ type Layer struct {
 type shownLayer struct {
 	shows bool
 	ref   stage.SpriteRef
-	frame stage.BGAnimFrame
+	frame stage.BGFrame
 	blend stage.BGBlend
 }
 
@@ -137,7 +137,7 @@ const placeholderSize = 32
 
 // Draw gives every layer a preview draws at tick for the camera, back to
 // front, with the sprite, the placement and the blend. The sprite and the
-// blend are the ones the game takes (ResolveAnimationFrame as ResolveBGAnimFrame,
+// blend are the ones the game takes (ResolveBGFrame,
 // ResolveBGBlend, on the element's own action: an anim element whose action the
 // stage lacks, or whose frame is blank, shows nothing, as do a blank sprite and
 // a layer the controllers hide or disable). The result is valid until the next
@@ -175,7 +175,7 @@ func (r *Registry) Draw(handle, tick int, cam stage.BGCamera, view stage.BGView)
 // show is the sprite and blend of element e in state st.
 func (o *openedStage) show(e stage.BGElement, st stage.BGLayerState) shownLayer {
 	var anim stage.BGAnimation
-	shown := shownLayer{ref: e.Sprite}
+	shown := shownLayer{ref: e.Sprite, frame: stage.BGFrame{ScaleX: 1, ScaleY: 1}}
 	if _, declared := o.stage.Animations[st.AnimAction]; declared && st.AnimAction >= 0 {
 		// An anim controller gives any element an action of the stage
 		// (Ikemen GO changeAnim, stage.go:536-550 @ 54d4148a).
@@ -187,7 +187,7 @@ func (o *openedStage) show(e stage.BGElement, st stage.BGLayerState) shownLayer 
 		if !found {
 			return shownLayer{}
 		}
-		shown.frame = stage.ResolveBGAnimFrame(anim, st.AnimElapsed)
+		shown.frame = stage.ResolveBGFrame(anim, st.AnimElapsed)
 		shown.ref = shown.frame.Sprite
 	}
 	shown.shows = !shown.ref.IsBlank()
@@ -196,13 +196,11 @@ func (o *openedStage) show(e stage.BGElement, st stage.BGLayerState) shownLayer 
 }
 
 // spriteOf is what PlaceBGElements is told about a layer: the sprite's size and
-// axis from the table, with the frame's offset and flips, or the placeholder box.
+// axis from the table, in the frame shown, or the placeholder box.
 func (o *openedStage) spriteOf(shown shownLayer) stage.BGSprite {
 	sprite, known := o.sheet[shown.ref.Wrapped()]
 	if !known {
 		return stage.BGSprite{Width: placeholderSize, Height: placeholderSize, AxisX: placeholderSize / 2, AxisY: placeholderSize / 2}
 	}
-	sprite.OffsetX, sprite.OffsetY = shown.frame.OffsetX, shown.frame.OffsetY
-	sprite.FlipH, sprite.FlipV = shown.frame.FlipH, shown.frame.FlipV
-	return sprite
+	return sprite.InFrame(shown.frame)
 }

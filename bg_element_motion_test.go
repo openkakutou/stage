@@ -55,9 +55,9 @@ func motionStage(el BGElement) Stage {
 func TestResolveBGCtrlState_OwnVelocity_MovesTheElementEveryTick(t *testing.T) {
 	s := motionStage(BGElement{Name: "cloud", VelocityX: 0.5, VelocityY: -2})
 	state := ResolveBGCtrlState(s, 10)[0]
-	// 10 ticks of velocity 0.5,-2 (stage.go:40-61: pos += vel).
-	if state.OffsetX != 5 || state.OffsetY != -20 {
-		t.Errorf("offset = %v,%v, want 5,-20", state.OffsetX, state.OffsetY)
+	// Ticks 0 to 10 at velocity 0.5,-2 (src/stage.go:55-72 @ v1.0.0: pos += vel, then the offset).
+	if state.OffsetX != 5.5 || state.OffsetY != -22 {
+		t.Errorf("offset = %v,%v, want 5.5,-22", state.OffsetX, state.OffsetY)
 	}
 }
 

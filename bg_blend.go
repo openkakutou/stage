@@ -148,8 +148,8 @@ func (el BGElement) playsAction() bool {
 // A "trans" of add, add1, addalpha, sub or subadd decides the blend and masks
 // palette index 0; the frame's own transparency is then ignored. With "none",
 // "default" or no "trans", the current frame's own transparency is drawn
-// (src/anim.go:971-990 @ 54d4148a). Shortcut: an action's "Interpolate Blend"
-// is not read, so a faded frame is drawn at its written factors.
+// (src/anim.go:971-990 @ 54d4148a), on its way to the next frame's where the
+// action has an "Interpolate Blend" line.
 func ResolveBGBlend(el BGElement, anim BGAnimation, elapsedTicks int) BGBlend {
 	blend := BGBlend{Mode: BGBlendNone, Src: 255, Dst: 0, Masked: el.baseMasked()}
 	layer := layerBlendOf(el.transWord())
@@ -161,8 +161,7 @@ func ResolveBGBlend(el BGElement, anim BGAnimation, elapsedTicks int) BGBlend {
 			blend.Dst = clampAlpha(el.Alpha[1])
 		}
 	} else {
-		frame := resolveFrame(anim, elapsedTicks)
-		blend.Mode, blend.Src, blend.Dst = frameBlendOf(frame.Blend)
+		blend.Mode, blend.Src, blend.Dst = interpolatedBlend(anim, elapsedTicks)
 	}
 	if blend.Src+blend.Dst == 256 {
 		blend.Dst = 255 - blend.Src

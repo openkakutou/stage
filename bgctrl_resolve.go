@@ -27,7 +27,7 @@ type BGLayerState struct {
 	// so on every tick it is in effect). It stands still while the element is
 	// disabled, as Ikemen GO steps the animation only for an enabled element
 	// (stage.go:2085-2092 @ 54d4148a). Pass it, with AnimAction's animation,
-	// to ResolveBGAnimFrame.
+	// to ResolveBGFrame.
 	AnimElapsed int `json:"animElapsed"`
 }
 
@@ -71,12 +71,12 @@ func ResolveBGCtrlState(s Stage, tick int) []BGLayerState {
 //     controller replaces the velocity, a veladd adds to it, a sinx or siny
 //     replaces the sine of its axis. A posset, posadd, velset or veladd
 //     that gives only x or only y changes only that axis (stage.go:1903-1910).
-//   - The state at tick T is the one after the T first ticks, with the
-//     controllers of tick T applied: a controller of tick T shows at T, the
-//     position it moves by its velocity shows from T+1. The offset is the
-//     position plus the sine of the current sine time. (The picture of Ikemen
-//     GO at its frame T shows the controllers of ticks up to T-1, so it equals
-//     this state except at the tick a controller fires: docs/api.md.)
+//   - The state at tick T is what Ikemen GO draws once its stage has run the
+//     tick T, the first being 0 (Stage.action, src/stage.go:1812-1866 @ v1.0.0):
+//     the controllers of tick T are applied, the velocity has moved the position
+//     T+1 times, and the sine and the animation are read before the tick counts
+//     them (src/stage.go:55-72, src/anim.go:784-812). An animation started at
+//     tick T has AnimElapsed 0 at T.
 //   - Handled types: visible, enabled (also spelled "enable", as the vendored
 //     fixture does), posset, posadd, velset, veladd, anim, sinx, siny (see
 //     sineFromCtrl). A blank or missing value reads as 0, as in Ikemen GO
@@ -95,13 +95,13 @@ type BGCtrlSimulation struct {
 	initial  []bgElementRun
 	ctrls    []bgCtrlRun
 	elements []bgElementRun
-	scratch  []bgElementRun
 	names    []string
 	// links holds the element each one follows (BGElement.PositionLink), -1 for
 	// none.
 	links []int
 	hires bool
-	tick  int
+	// tick is the next one to run: the elements are in the state of the one before.
+	tick int
 }
 
 // bgElementRun is what the controllers and the movement change in one
@@ -114,6 +114,9 @@ type bgElementRun struct {
 	radius           [2]float64
 	sineLoop         [2]int
 	sineTime         [2]int
+	// What the tick shows, read before it advances the times.
+	shownSine    [2]float64
+	shownElapsed int
 }
 
 // bgCtrlRun is one controller read once: its window, its targets and its
@@ -143,7 +146,6 @@ func NewBGCtrlSimulation(s Stage) *BGCtrlSimulation {
 		}
 	}
 	sim.elements = make([]bgElementRun, len(sim.initial))
-	sim.scratch = make([]bgElementRun, len(sim.initial))
 	sim.rewind()
 	return sim
 }
@@ -164,22 +166,20 @@ func (sim *BGCtrlSimulation) StateAt(tick int) []BGLayerState {
 // caller that passes the previous result back allocates nothing.
 func (sim *BGCtrlSimulation) StateInto(out []BGLayerState, tick int) []BGLayerState {
 	tick = min(max(tick, 0), maxBGCtrlTick)
-	if tick < sim.tick {
+	if tick+1 < sim.tick {
 		sim.rewind()
 	}
-	for sim.tick < tick {
+	for sim.tick <= tick {
 		sim.step()
 	}
-	copy(sim.scratch, sim.elements)
-	sim.runControllers(sim.scratch, tick)
-	if out == nil || cap(out) < len(sim.scratch) {
-		out = make([]BGLayerState, len(sim.scratch))
+	if out == nil || cap(out) < len(sim.elements) {
+		out = make([]BGLayerState, len(sim.elements))
 	}
-	out = out[:len(sim.scratch)]
-	for i := range sim.scratch {
-		out[i] = sim.scratch[i].state(sim.names[i])
+	out = out[:len(sim.elements)]
+	for i := range sim.elements {
+		out[i] = sim.elements[i].state(sim.names[i])
 		if sim.links[i] >= 0 {
-			sim.followSine(&out[i], &sim.scratch[sim.links[i]])
+			sim.followSine(&out[i], &sim.elements[sim.links[i]])
 		}
 	}
 	return out
@@ -193,13 +193,13 @@ func (sim *BGCtrlSimulation) followSine(state *BGLayerState, followed *bgElement
 	if sim.hires {
 		scale = 0.5
 	}
-	state.OffsetX = finite(state.OffsetX + followed.sine(axisX)*scale)
-	state.OffsetY = finite(state.OffsetY + followed.sine(axisY)*scale)
+	state.OffsetX = finite(state.OffsetX + followed.shownSine[axisX]*scale)
+	state.OffsetY = finite(state.OffsetY + followed.shownSine[axisY]*scale)
 }
 
 // step runs one tick: the controllers, then the movement of every element.
 func (sim *BGCtrlSimulation) step() {
-	sim.runControllers(sim.elements, sim.tick)
+	sim.runControllers(sim.tick)
 	for i := range sim.elements {
 		sim.elements[i].move()
 	}
@@ -208,14 +208,14 @@ func (sim *BGCtrlSimulation) step() {
 
 // runControllers applies, in order, the controllers active at tick to the
 // elements they target.
-func (sim *BGCtrlSimulation) runControllers(elements []bgElementRun, tick int) {
+func (sim *BGCtrlSimulation) runControllers(tick int) {
 	for i := range sim.ctrls {
 		c := &sim.ctrls[i]
 		if !c.window.activeAt(tick) {
 			continue
 		}
 		for _, target := range c.targets {
-			elements[target].apply(c)
+			sim.elements[target].apply(c)
 		}
 	}
 }
@@ -305,10 +305,13 @@ func (e *bgElementRun) setSine(axis int, w sineWave) {
 
 // move is bgAction.action (stage.go:56-70) and the animation step of an
 // enabled element (stage.go:2085-2092): the position adds the velocity, and
-// the sine time and the animation advance only while the element is enabled.
+// the sine time and the animation advance only while the element is enabled,
+// once what the tick shows of them is read.
 func (e *bgElementRun) move() {
+	e.shownElapsed = e.animElapsed
 	for axis := range e.pos {
 		e.pos[axis] += e.vel[axis]
+		e.shownSine[axis] = e.sine(axis)
 		if e.sineLoop[axis] > 0 && e.enabled {
 			e.sineTime[axis]++
 			if e.sineTime[axis] >= e.sineLoop[axis] {
@@ -329,9 +332,9 @@ func (e *bgElementRun) sine(axis int) float64 {
 	return e.radius[axis] * math.Sin(2*math.Pi*float64(e.sineTime[axis])/float64(e.sineLoop[axis]))
 }
 
-// offset is the position plus the sine, on one axis.
+// offset is the position plus the sine the tick shows, on one axis.
 func (e *bgElementRun) offset(axis int) float64 {
-	return finite(e.pos[axis] + e.sine(axis))
+	return finite(e.pos[axis] + e.shownSine[axis])
 }
 
 // state is the element's BGLayerState.
@@ -339,7 +342,7 @@ func (e *bgElementRun) state(name string) BGLayerState {
 	return BGLayerState{
 		Name: name, Visible: e.visible, Enabled: e.enabled,
 		OffsetX: e.offset(axisX), OffsetY: e.offset(axisY),
-		AnimAction: e.animAction, AnimElapsed: e.animElapsed,
+		AnimAction: e.animAction, AnimElapsed: e.shownElapsed,
 	}
 }
 

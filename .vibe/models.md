@@ -136,6 +136,7 @@ An animated element's (`BGElementAnim`) frame sequence — the `[Begin Action N]
 |---|---|---|
 | Frames | []BGAnimFrame | Ordered frame sequence |
 | LoopStart | int | Index playback loops back to after the full sequence plays once (0 = loop the whole sequence) |
+| InterpolateOffset, InterpolateScale, InterpolateAngle, InterpolateBlend | []int | The frames an `Interpolate ...` line stands before |
 Defined in: `animation.go`
 
 ## BGCtrlDef

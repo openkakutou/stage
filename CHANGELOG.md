@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ResolveBGFrame`: the frame of an action as Ikemen GO draws it, with its own scale and angle and what `Interpolate Offset`, `Scale` and `Angle` add at the tick. `ResolveBGBlend` applies `Interpolate Blend`. 12 of the 676 distinct stages of two real collections have such a line: Dark Sakura Hive stayed bright red and still where it fades and turns.
+- `BGAnimFrame.ScaleX`, `ScaleY` and `Angle` (as written) and `BGAnimation.InterpolateOffset`, `InterpolateScale`, `InterpolateAngle` and `InterpolateBlend`: read, given by `load`, written by `Serialize`. An edit leaves the `Interpolate` lines of a file where they are.
+- `BGSprite.ScaleX`, `ScaleY`, `Angle` and `InFrame`, and `BGPlacement.Angle`, `PivotX` and `PivotY`: a page that draws the placements turns each copy by `angle` about its pivot when it is not 0.
+- `Stage.GroundOffset`: how far the element of `zoffsetlink` has moved the ground.
+
+### Changed
+
+- The state at tick T is what Ikemen GO v1.0.0 draws at its tick T, the first being 0: a velocity shows from the tick it starts, one tick earlier than before. The controllers, the sines and the animations show at the same tick numbers. A caller that counts the ticks it has run asks for that number less one (decision 023).
+- `BGSprite.OffsetX` and `OffsetY` are `float64` (they were `int`). The JSON stays a number.
+
 ## [0.41.0] - 2026-12-25
 
 ### Added

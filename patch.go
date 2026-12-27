@@ -1078,6 +1078,7 @@ func checkReadBack(text []byte, asked Stage) error {
 	}
 	normalizeStageForJSON(&got)
 	got.BGdef.ResolvedZOffset = asked.BGdef.ResolvedZOffset
+	got.Animations, asked.Animations = withoutInterpolation(got.Animations), withoutInterpolation(asked.Animations)
 	asked.Elements = append([]BGElement(nil), asked.Elements...)
 	for i := range asked.Elements {
 		// A sprite or an action given to an element read without is written,
@@ -1100,6 +1101,19 @@ func checkReadBack(text []byte, asked Stage) error {
 	}
 	path, gotValue, wantValue := firstDifference(reflect.ValueOf(readBack), reflect.ValueOf(want), "")
 	return fmt.Errorf("stage: the edit cannot be saved without changing other lines: the saved text reads back with %s = %v, not %v", path, gotValue, wantValue)
+}
+
+// withoutInterpolation is a copy of the animations without the lists of their
+// Interpolate lines, which an edit leaves where they are.
+func withoutInterpolation(animations map[int]BGAnimation) map[int]BGAnimation {
+	if animations == nil {
+		return nil
+	}
+	out := make(map[int]BGAnimation, len(animations))
+	for number, anim := range animations {
+		out[number] = BGAnimation{Frames: anim.Frames, LoopStart: anim.LoopStart}
+	}
+	return out
 }
 
 // firstDifference walks two values of the same type and returns the path of

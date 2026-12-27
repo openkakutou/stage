@@ -55,11 +55,11 @@ func TestPlaceBGElements_PositionLink_CountsFromTheElementItFollows(t *testing.T
 
 func TestResolveBGCtrlState_PositionLink_TakesTheVelocityUnlessItsOwnIsWritten(t *testing.T) {
 	states := ResolveBGCtrlState(mustParseString(t, linkedStage), 10)
-	if states[1].OffsetX != 10 || states[1].OffsetY != 20 {
-		t.Errorf("top moved by %v,%v; want 10,20", states[1].OffsetX, states[1].OffsetY)
+	if states[1].OffsetX != 11 || states[1].OffsetY != 22 {
+		t.Errorf("top moved by %v,%v; want 11,22", states[1].OffsetX, states[1].OffsetY)
 	}
-	if states[2].OffsetX != 70 {
-		t.Errorf("end moved by %v; want 70", states[2].OffsetX)
+	if states[2].OffsetX != 77 {
+		t.Errorf("end moved by %v; want 77", states[2].OffsetX)
 	}
 }
 

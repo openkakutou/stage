@@ -150,11 +150,12 @@ func TestResolveBGCtrlState_PositionVelocityAndGroupIDInheritance(t *testing.T) 
 	// Neon (id 2). Hand-derived: posset (5,-3) from t>=10; velset (2,1) from
 	// 20, veladd (+1,0) from 40, so velocity (3,1) from 40. Nudge (+10,0) in
 	// group Tail (ctrlID inherited, no loop) from tick>=15. The group of the
-	// first four repeats every 240 ticks without rebuilding anything: by 240 the
-	// position is 5+10 + 20*2 + 200*3 = 655 on X and -3 + 20 + 200 = 217 on Y;
+	// first four repeats every 240 ticks without rebuilding anything: at 240,
+	// whose own velocity shows, the position is 5+10 + 20*2 + 201*3 = 658 on X
+	// and -3 + 20 + 201 = 218 on Y;
 	// the posset of tick 250 restarts it at (5,-3), the velocity stays (3,1)
 	// until the velset of 260, (2,1), and the veladd of 280, (3,1) again: at
-	// tick 300, (5,-3) + 10*(3,1) + 20*(2,1) + 20*(3,1) = (135,47).
+	// tick 300, (5,-3) + 10*(3,1) + 20*(2,1) + 21*(3,1) = (138,48).
 	cases := []struct {
 		tick int
 		x, y float64
@@ -164,11 +165,11 @@ func TestResolveBGCtrlState_PositionVelocityAndGroupIDInheritance(t *testing.T) 
 		{10, 5, -3, -1},
 		{14, 5, -3, -1},
 		{15, 15, -3, -1},
-		{30, 5 + 20 + 10, -3 + 10, -1},          // 10 ticks at (2,1)
-		{49, 5 + 40 + 27 + 10, -3 + 20 + 9, -1}, // 20*(2,1) + 9*(3,1)
-		{50, 5 + 40 + 30 + 10, -3 + 20 + 10, 11},
-		{240, 655, 217, 11},
-		{300, 135, 47, 11},
+		{30, 5 + 22 + 10, -3 + 11, -1},           // 11 ticks at (2,1)
+		{49, 5 + 40 + 30 + 10, -3 + 20 + 10, -1}, // 20*(2,1) + 10*(3,1)
+		{50, 5 + 40 + 33 + 10, -3 + 20 + 11, 11},
+		{240, 658, 218, 11},
+		{300, 138, 48, 11},
 	}
 	for _, c := range cases {
 		got := ResolveBGCtrlState(s, c.tick)[1]
@@ -398,7 +399,7 @@ func TestResolveBGCtrlState_PosSetResetsAccumulatedVelocity(t *testing.T) {
 		posX float64
 		tick int
 		want float64
-	}{{0, 49, 49}, {0, 50, 0}, {0, 60, 10}, {7, 60, 17}} {
+	}{{0, 49, 50}, {0, 50, 1}, {0, 60, 11}, {7, 60, 18}} {
 		s := ctrlStage(
 			BGCtrl{Type: "velset", Time: 0, Params: params("x", "1")},
 			BGCtrl{Type: "posset", Time: 50, Params: params("x", strconv.FormatFloat(c.posX, 'f', -1, 64))},
@@ -411,13 +412,13 @@ func TestResolveBGCtrlState_PosSetResetsAccumulatedVelocity(t *testing.T) {
 
 // velset writes the velocity and keeps it after the window
 // (stage.go:1829-1850 @ 54d4148a), so the velocity 3 set from tick 2 stays: the
-// displacement is 3*(tick-2) whatever the later windows (12..14, 22..24).
+// displacement is 3*(tick-1) whatever the later windows (12..14, 22..24).
 func TestResolveBGCtrlState_VelocityTimeListLoopRepeatsWindow(t *testing.T) {
 	s := ctrlStage(BGCtrl{Type: "velset", Params: params("time", "2,4,10", "x", "3")})
 	for _, c := range []struct {
 		tick int
 		want float64
-	}{{2, 0}, {4, 6}, {5, 9}, {12, 30}, {13, 33}, {25, 69}} {
+	}{{1, 0}, {2, 3}, {4, 9}, {5, 12}, {12, 33}, {13, 36}, {25, 72}} {
 		if got := ResolveBGCtrlState(s, c.tick)[0].OffsetX; got != c.want {
 			t.Errorf("tick %d: OffsetX = %v, want %v", c.tick, got, c.want)
 		}
@@ -426,15 +427,15 @@ func TestResolveBGCtrlState_VelocityTimeListLoopRepeatsWindow(t *testing.T) {
 
 // In a group with a looptime, the velocity set by the velset "time = 2,4,10"
 // (window 2..4 every 10 ticks, stage.go:1844 @ 54d4148a) is not forgotten when
-// the group wraps at 20: it moves the element on every tick from 2, so 3 * 23
-// = 69 at tick 25.
+// the group wraps at 20: it moves the element on every tick from 2, so 3 * 24
+// = 72 at tick 25.
 func TestResolveBGCtrlState_VelocityTimeListKeepsTheVelocityOverTheGroupWrap(t *testing.T) {
 	s := Stage{Elements: []BGElement{{Name: "e"}}, BGCtrlDefs: []BGCtrlDef{{
 		LoopTime:    20,
 		Controllers: []BGCtrl{{Type: "velset", Params: params("time", "2,4,10", "x", "3")}},
 	}}}
-	if got := ResolveBGCtrlState(s, 25)[0].OffsetX; got != 69 {
-		t.Errorf("tick 25: OffsetX = %v, want 69", got)
+	if got := ResolveBGCtrlState(s, 25)[0].OffsetX; got != 72 {
+		t.Errorf("tick 25: OffsetX = %v, want 72", got)
 	}
 }
 
@@ -459,14 +460,14 @@ func TestResolveBGCtrlState_TimeListEndIsClampedToLoop(t *testing.T) {
 }
 
 // The velset window 0..5 is inclusive (stage.go:1844 @ 54d4148a): the velocity
-// 2 applies from tick 0, so the offset is 2*tick up to tick 6, and it stays 2
-// after the window (stage.go:1829-1850), whence 200 at tick 100.
+// 2 applies from tick 0, so the offset is 2*(tick+1) up to tick 6, and it stays 2
+// after the window (stage.go:1829-1850), whence 202 at tick 100.
 func TestResolveBGCtrlState_VelocityTimeListEndIsInclusiveAndVelocityStays(t *testing.T) {
 	s := ctrlStage(BGCtrl{Type: "velset", Params: params("time", "0,5", "x", "2")})
 	for _, c := range []struct {
 		tick int
 		want float64
-	}{{4, 8}, {5, 10}, {6, 12}, {100, 200}} {
+	}{{4, 10}, {5, 12}, {6, 14}, {100, 202}} {
 		if got := ResolveBGCtrlState(s, c.tick)[0].OffsetX; got != c.want {
 			t.Errorf("tick %d: OffsetX = %v, want %v", c.tick, got, c.want)
 		}
@@ -811,7 +812,7 @@ func TestParse_RealCtrlIDListStage_ReadsTheListGroup(t *testing.T) {
 // Tick 105: sin(2*pi*105/420) = sin(pi/2) = 1, so 8.
 // Only the list group is kept, so no other group's velocity or position
 // controller moves the elements; the clouds' own "velocity" key does, on x,
-// by velocity * tick (stage.go:40-61). The last element, "Dummy", has the id 7
+// by velocity * (tick+1) (stage.go:40-61). The last element, "Dummy", has the id 7
 // and positionlink: it takes the sine of the element it follows, which has the id
 // 7 too, on top of its own (stage.go:2080-2095).
 func TestResolveBGCtrlState_RealCtrlIDListStage_ShakesOnlyListedElements(t *testing.T) {
@@ -829,7 +830,7 @@ func TestResolveBGCtrlState_RealCtrlIDListStage_ShakesOnlyListedElements(t *test
 			if s.Elements[i].PositionLink {
 				want *= 2
 			}
-			wantX := s.Elements[i].VelocityX * float64(c.tick)
+			wantX := s.Elements[i].VelocityX * float64(c.tick+1)
 			if math.Abs(st.OffsetY-want) > 1e-6 || math.Abs(st.OffsetX-wantX) > 1e-9 {
 				t.Errorf("tick %d, element %q (id %d): offset = (%v, %v), want (%v, %v)",
 					c.tick, st.Name, s.Elements[i].ID, st.OffsetX, st.OffsetY, wantX, want)
@@ -1053,19 +1054,20 @@ func TestResolveBGCtrlState_SingleAxisController_ChangesOnlyThatAxis(t *testing.
 		tick         int
 		wantX, wantY float64
 	}{
-		// ticks 0..4 at (2,3): pos (10,15); posset y=100 at 5 leaves X at 10.
-		{"posset only y", base, BGCtrl{Type: "posset", Time: 5, Params: params("y", "100")}, 5, 10, 100},
+		// ticks 0..4 at (2,3): pos (10,15); posset y=100 at 5 leaves X at 10,
+		// and the velocity of tick 5 moves both: (12,103).
+		{"posset only y", base, BGCtrl{Type: "posset", Time: 5, Params: params("y", "100")}, 5, 12, 103},
 		// posset x=100 at 5 leaves Y at 15.
-		{"posset only x", base, BGCtrl{Type: "posset", Time: 5, Params: params("x", "100")}, 5, 100, 15},
+		{"posset only x", base, BGCtrl{Type: "posset", Time: 5, Params: params("x", "100")}, 5, 102, 18},
 		// posadd only y: +1000 once on Y.
-		{"posadd only y", base, BGCtrl{Type: "posadd", Time: 5, Params: params("y", "1000")}, 5, 10, 1015},
-		{"posadd only x", base, BGCtrl{Type: "posadd", Time: 5, Params: params("x", "1000")}, 5, 1010, 15},
-		// velset only y=10 at 5: X keeps 2/tick, Y goes 3 -> 10. Ticks 5..7: X 10+6, Y 15+30.
-		{"velset only y", base, BGCtrl{Type: "velset", Time: 5, Params: params("y", "10")}, 8, 16, 45},
-		{"velset only x", base, BGCtrl{Type: "velset", Time: 5, Params: params("x", "10")}, 8, 40, 24},
-		// veladd only y=1 at 5: Y 3 -> 4. Ticks 5..7: X 10+6, Y 15+12.
-		{"veladd only y", base, BGCtrl{Type: "veladd", Time: 5, Params: params("y", "1")}, 8, 16, 27},
-		{"veladd only x", base, BGCtrl{Type: "veladd", Time: 5, Params: params("x", "1")}, 8, 19, 24},
+		{"posadd only y", base, BGCtrl{Type: "posadd", Time: 5, Params: params("y", "1000")}, 5, 12, 1018},
+		{"posadd only x", base, BGCtrl{Type: "posadd", Time: 5, Params: params("x", "1000")}, 5, 1012, 18},
+		// velset only y=10 at 5: X keeps 2/tick, Y goes 3 -> 10. Ticks 5..8: X 10+8, Y 15+40.
+		{"velset only y", base, BGCtrl{Type: "velset", Time: 5, Params: params("y", "10")}, 8, 18, 55},
+		{"velset only x", base, BGCtrl{Type: "velset", Time: 5, Params: params("x", "10")}, 8, 50, 27},
+		// veladd only y=1 at 5: Y 3 -> 4. Ticks 5..8: X 10+8, Y 15+16.
+		{"veladd only y", base, BGCtrl{Type: "veladd", Time: 5, Params: params("y", "1")}, 8, 18, 31},
+		{"veladd only x", base, BGCtrl{Type: "veladd", Time: 5, Params: params("x", "1")}, 8, 22, 27},
 	} {
 		s := ctrlStage(c.setup, c.probe)
 		if x, y := offsetAt(s, c.tick); x != c.wantX || y != c.wantY {
@@ -1074,8 +1076,8 @@ func TestResolveBGCtrlState_SingleAxisController_ChangesOnlyThatAxis(t *testing.
 	}
 	// A single-axis posset does not restart the velocity count of the other axis.
 	s := ctrlStage(posBase, BGCtrl{Type: "velset", Time: 0, Params: params("x", "1", "y", "1")}, BGCtrl{Type: "posset", Time: 4, Params: params("y", "50")})
-	if x, y := offsetAt(s, 6); x != 16 || y != 52 {
-		t.Errorf("offset at tick 6 = (%v, %v), want (16, 52)", x, y)
+	if x, y := offsetAt(s, 6); x != 17 || y != 53 {
+		t.Errorf("offset at tick 6 = (%v, %v), want (17, 53)", x, y)
 	}
 }
 
@@ -1109,7 +1111,7 @@ func TestResolveBGCtrlState_VelAdd_AddsOnEveryActiveTick(t *testing.T) {
 	for _, c := range []struct {
 		tick int
 		want float64
-	}{{1, 1}, {2, 3}, {4, 10}, {6, 18}} {
+	}{{0, 1}, {1, 3}, {2, 6}, {4, 14}, {6, 22}} {
 		if x, _ := offsetAt(s, c.tick); x != c.want {
 			t.Errorf("tick %d: OffsetX = %v, want %v", c.tick, x, c.want)
 		}
@@ -1140,18 +1142,18 @@ func TestResolveBGCtrlState_GroupLoopWrap_KeepsTheState(t *testing.T) {
 func TestResolveBGCtrlState_VelSetReplacesTheOwnVelocity(t *testing.T) {
 	s := ctrlStage(BGCtrl{Type: "velset", Time: 4, Params: params("x", "1")})
 	s.Elements[0].VelocityX = 3
-	// ticks 0..3 at 3, then 1: at tick 10, 12 + 6.
-	if x, _ := offsetAt(s, 10); x != 18 {
-		t.Errorf("OffsetX = %v, want 18", x)
+	// ticks 0..3 at 3, then 1 on ticks 4..10: 12 + 7.
+	if x, _ := offsetAt(s, 10); x != 19 {
+		t.Errorf("OffsetX = %v, want 19", x)
 	}
 }
 
 func TestResolveBGCtrlState_VelAddAddsToTheOwnVelocity(t *testing.T) {
 	s := ctrlStage(BGCtrl{Type: "veladd", Time: 4, Params: params("y", "1")})
 	s.Elements[0].VelocityY = 3
-	// ticks 0..3 at 3, then 4: at tick 10, 12 + 24.
-	if _, y := offsetAt(s, 10); y != 36 {
-		t.Errorf("OffsetY = %v, want 36", y)
+	// ticks 0..3 at 3, then 4 on ticks 4..10: 12 + 28.
+	if _, y := offsetAt(s, 10); y != 40 {
+		t.Errorf("OffsetY = %v, want 40", y)
 	}
 }
 
@@ -1249,9 +1251,9 @@ func TestBGCtrlSimulation_StateAt_MatchesAFreshResolveWhateverTheOrderOfTheTicks
 	}
 	// Pinned by hand: posadd fires at 0, 10, 20; veladd adds 1 to the
 	// velocity at 2, 3, 12, 13, 22, 23, so the Y velocity is 1 on tick 2, 2 on
-	// ticks 3..11, 3 on 12, 4 on 13..21, 5 on 22 and 6 on 23, 24: 75 at tick 25.
-	if got := sim.StateAt(25)[0]; got.OffsetX != 3 || got.OffsetY != 75 {
-		t.Errorf("offset at tick 25 = (%v, %v), want (3, 75)", got.OffsetX, got.OffsetY)
+	// ticks 3..11, 3 on 12, 4 on 13..21, 5 on 22 and 6 on 23..25: 81 at tick 25.
+	if got := sim.StateAt(25)[0]; got.OffsetX != 3 || got.OffsetY != 81 {
+		t.Errorf("offset at tick 25 = (%v, %v), want (3, 81)", got.OffsetX, got.OffsetY)
 	}
 }
 
@@ -1279,8 +1281,26 @@ func TestNewBGCtrlSimulation_KeepsNoReferenceToTheStage(t *testing.T) {
 	sim := NewBGCtrlSimulation(s)
 	s.Elements[0].VelocityX = 100
 	s.BGCtrlDefs[0].Controllers[0].Params[1].Value = "1000"
-	// the posadd of ticks 0..4 adds 5, and 4 ticks have moved it at velocity 2.
-	if got := sim.StateAt(4)[0].OffsetX; got != 13 {
-		t.Errorf("OffsetX at tick 4 = %v, want 13", got)
+	// the posadd of ticks 0..4 adds 5, and ticks 0..4 have moved it at velocity 2.
+	if got := sim.StateAt(4)[0].OffsetX; got != 15 {
+		t.Errorf("OffsetX at tick 4 = %v, want 15", got)
+	}
+}
+
+// A tick shows what Stage.action leaves drawn (src/stage.go:55-72, 1812-1866
+// and src/anim.go:784-812 @ v1.0.0): the sine and the animation are read before
+// the tick counts them, so an element that starts moving at tick 0 shows its
+// first velocity, its sine's start and its animation's first tick together.
+func TestResolveBGCtrlState_TheFirstTick_ShowsOneVelocityAndTheStartOfTheSineAndTheAnimation(t *testing.T) {
+	s := motionStage(BGElement{Name: "cloud", VelocityX: 3, SinY: &BGSine{Radius: 10, LoopTime: 4}})
+	for _, c := range []struct {
+		tick          int
+		wantX, wantY  float64
+		wantAnimation int
+	}{{0, 3, 0, 0}, {1, 6, 10, 1}, {3, 12, -10, 3}, {4, 15, 0, 4}} {
+		got := ResolveBGCtrlState(s, c.tick)[0]
+		if got.OffsetX != c.wantX || math.Abs(got.OffsetY-c.wantY) > 1e-9 || got.AnimElapsed != c.wantAnimation {
+			t.Errorf("tick %d: %+v, want offset (%v, %v) and %d ticks of animation", c.tick, got, c.wantX, c.wantY, c.wantAnimation)
+		}
 	}
 }

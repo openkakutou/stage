@@ -1,6 +1,6 @@
 ---
 date: 2026-12-22
-status: accepted
+status: accepted, its known difference superseded by 023
 ---
 # Background controllers are played tick by tick
 **Context:** `posadd` and `veladd` add on every active tick, the state goes on across a group's loop, `velset` replaces the element's own velocity and an `anim` controller restarts the animation (Ikemen GO, src/stage.go @ 54d4148a). A formula from tick 0 (decision 016) could not follow this.

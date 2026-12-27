@@ -237,8 +237,8 @@ type animationFrameRequest struct {
 // matches that element's ActionNumber.
 //
 // Returns { sprites, error }: on success sprites is an array of
-// { group, image, offsetX, offsetY, flipH, flipV } sprite references with the
-// frame's offset and flips, same order and length as the input
+// { group, image, offsetX, offsetY, flipH, flipV, scaleX, scaleY, angle },
+// the frame as stage.ResolveBGFrame gives it, same order and length as the input
 // requests — a request with a null/malformed animation resolves to the
 // blank sentinel { group: -1, image: -1 } (mirrors stage.ResolveAnimationFrame's
 // own "never panics, always returns a SpriteRef" contract) rather than
@@ -261,10 +261,11 @@ func resolveAnimationFrames(this js.Value, args []js.Value) any {
 		if req.Animation != nil {
 			anim = *req.Animation
 		}
-		frame := stage.ResolveBGAnimFrame(anim, req.ElapsedTicks)
+		frame := stage.ResolveBGFrame(anim, req.ElapsedTicks)
 		sprites[i] = map[string]any{
 			"group": frame.Sprite.Group, "image": frame.Sprite.Image,
 			"offsetX": frame.OffsetX, "offsetY": frame.OffsetY, "flipH": frame.FlipH, "flipV": frame.FlipV,
+			"scaleX": frame.ScaleX, "scaleY": frame.ScaleY, "angle": frame.Angle,
 		}
 	}
 
@@ -614,7 +615,9 @@ type placeOpenedRequest struct {
 
 // spriteFields is the number of integers one sprite takes in the Int32Array
 // placeBGElementsOf reads: width, height, axisX, axisY, offsetX, offsetY,
-// flipH and flipV (0 or 1), the fields of stage.BGSprite in that order.
+// flipH and flipV (0 or 1), the first fields of stage.BGSprite in that order.
+// A frame's scale, its angle and the fraction of an offset do not fit: a page
+// that wants them calls drawStage or placeBGElements.
 const spriteFields = 8
 
 // placeBGElementsOf is OpenKakutouStage.placeBGElementsOf(handle, requestJSON,
@@ -670,7 +673,7 @@ func spritesFromJS(v js.Value) ([]stage.BGSprite, error) {
 		n := ints[i*spriteFields : (i+1)*spriteFields]
 		sprites[i] = stage.BGSprite{
 			Width: n[0], Height: n[1], AxisX: n[2], AxisY: n[3],
-			OffsetX: n[4], OffsetY: n[5], FlipH: n[6] != 0, FlipV: n[7] != 0,
+			OffsetX: float64(n[4]), OffsetY: float64(n[5]), FlipH: n[6] != 0, FlipV: n[7] != 0,
 		}
 	}
 	return sprites, nil

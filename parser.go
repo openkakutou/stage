@@ -221,12 +221,12 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 		if section.kind == kindAction {
 			// Ikemen GO matches loopstart as a prefix (anim.go:395) and
 			// skips any other line not starting with a digit or '-'
-			// (ReadAnimFrame, anim.go:47-49): Clsn, Interpolate.
+			// (ReadAnimFrame, anim.go:47-49): Clsn.
 			if strings.HasPrefix(strings.ToLower(line), "loopstart") {
 				currentAnimation.LoopStart = len(currentAnimation.Frames)
 				continue
 			}
-			if !startsAsFrameLine(line) {
+			if currentAnimation.readInterpolate(line) || !startsAsFrameLine(line) {
 				continue
 			}
 			frame, ok := parseBGAnimFrameLine(line)
@@ -906,6 +906,25 @@ func readWindow(value string, out **[4]int) {
 	*out = &rect
 }
 
+// GroundOffset is how far the element that zoffsetlink names has moved from its
+// start at the tick of states (ResolveBGCtrlState), in the stage's units, down
+// positive; 0 without one. ResolvedZOffset has its start: Ikemen GO moves the
+// fighters, and all that is drawn with them, by the rest, times the camera's
+// zoom (Stage.action, src/stage.go:1855-1858, and Camera.setScreenPos,
+// src/camera.go:207-213 @ v1.0.0).
+func (s Stage) GroundOffset(states []BGLayerState) float64 {
+	link := s.BGdef.ZOffsetLink
+	if link == nil || *link < 0 {
+		return 0
+	}
+	for i, el := range s.Elements {
+		if el.ID == *link && i < len(states) {
+			return states[i].OffsetY
+		}
+	}
+	return 0
+}
+
 // resolveZOffset returns the ground line Ikemen GO uses. A stage with a model
 // file and a "[Model]" section gets the one worked out from the model's place
 // (modelZOffset, stage.go:1513-1527), whatever "zoffset" says; any other
@@ -1001,7 +1020,7 @@ func startsAsFrameLine(line string) bool {
 // 54d4148a). ok is false for a line with fewer than 5 fields, which Ikemen GO
 // reports and skips.
 func parseBGAnimFrameLine(line string) (frame BGAnimFrame, ok bool) {
-	fields := strings.Split(line, ",")
+	fields := strings.SplitN(line, ",", 10)
 	if len(fields) < 5 {
 		return BGAnimFrame{}, false
 	}
@@ -1014,6 +1033,11 @@ func parseBGAnimFrameLine(line string) (frame BGAnimFrame, ok bool) {
 	}
 	if len(fields) > 6 {
 		frame.Blend = strings.TrimSpace(fields[6])
+	}
+	for i, out := range []*string{&frame.ScaleX, &frame.ScaleY, &frame.Angle} {
+		if len(fields) > 7+i {
+			*out = strings.TrimSpace(fields[7+i])
+		}
 	}
 	return frame, true
 }

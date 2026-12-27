@@ -10,10 +10,9 @@ import "math"
 // pure and does no drawing: a caller draws the sprite where it says, with
 // ResolveBGBlend's blend.
 //
-// shortcut: no frame offset or flip of an action (BGAnimFrame keeps neither),
-// autoresizeparallax, xbottomzoomdelta, zoomscaledelta, xshear or angle (no
-// stage of the quick-versus collection writes them), no shake, no negative tile step, no 3D model. The time an anim
-// controller restarts an action at is not known: the caller counts it.
+// shortcut: no autoresizeparallax, xbottomzoomdelta, zoomscaledelta, xshear or
+// angle of an element (no stage of the quick-versus collection writes them), no
+// shake, no negative tile step, no 3D model.
 
 // BGCamera is Ikemen GO's camera at one tick, in the view's pixels: X is Pos[0]
 // (the view's centre in the fighters' space), Y is Pos[1], the camera height
@@ -35,18 +34,44 @@ type BGView struct {
 
 // BGSprite is the sprite an element shows at the tick, from the .sff: its
 // size and its axis (the offset of the point the sprite is placed by), and,
-// for an element that plays an action, the frame's offset and flips
-// (ResolveBGAnimFrame; all zero for a single sprite). A sprite of no width or
-// height draws nothing.
+// for an element that plays an action, what its frame gives (InFrame; all zero
+// for a single sprite). A sprite of no width or height draws nothing. A ScaleX
+// or ScaleY of 0 is read as 1; Angle is in degrees, counter-clockwise.
 type BGSprite struct {
-	Width   int  `json:"width"`
-	Height  int  `json:"height"`
-	AxisX   int  `json:"axisX"`
-	AxisY   int  `json:"axisY"`
-	OffsetX int  `json:"offsetX"`
-	OffsetY int  `json:"offsetY"`
-	FlipH   bool `json:"flipH"`
-	FlipV   bool `json:"flipV"`
+	Width   int     `json:"width"`
+	Height  int     `json:"height"`
+	AxisX   int     `json:"axisX"`
+	AxisY   int     `json:"axisY"`
+	OffsetX float64 `json:"offsetX"`
+	OffsetY float64 `json:"offsetY"`
+	FlipH   bool    `json:"flipH"`
+	FlipV   bool    `json:"flipV"`
+	ScaleX  float64 `json:"scaleX"`
+	ScaleY  float64 `json:"scaleY"`
+	Angle   float64 `json:"angle"`
+}
+
+// InFrame is the sprite as frame shows it. A frame scaled to 0 shows nothing.
+func (s BGSprite) InFrame(frame BGFrame) BGSprite {
+	if frame.ScaleX == 0 || frame.ScaleY == 0 {
+		return BGSprite{}
+	}
+	s.OffsetX, s.OffsetY = frame.OffsetX, frame.OffsetY
+	s.FlipH, s.FlipV = frame.FlipH, frame.FlipV
+	s.ScaleX, s.ScaleY, s.Angle = frame.ScaleX, frame.ScaleY, frame.Angle
+	return s
+}
+
+// scale is the frame's scale, 1 where none is given.
+func (s BGSprite) scale() (x, y float64) {
+	x, y = s.ScaleX, s.ScaleY
+	if x == 0 {
+		x = 1
+	}
+	if y == 0 {
+		y = 1
+	}
+	return x, y
 }
 
 // flipSigns are the signs of the horizontal and vertical scale a frame's flips
@@ -75,6 +100,11 @@ func (s BGSprite) flipSigns() (h, v float64) {
 // are the copies that touch the view, as Ikemen GO draws them; an untiled
 // sprite is one copy, FirstX and FirstY 0.
 //
+// Angle turns each copy that many degrees counter-clockwise on the view about
+// the point (PivotX + i*BottomStepX, PivotY + j*StepY), the sprite's axis, when
+// it is not 0; every other number is the one before the turn
+// (src/render.go:306-338, 341-345 @ v1.0.0).
+//
 // The clip is the rectangle the sprite is cut to, inside the view, from the
 // element's window (Ikemen GO rounds it to the screen's pixels).
 type BGPlacement struct {
@@ -92,6 +122,9 @@ type BGPlacement struct {
 	FirstY      int     `json:"firstY"`
 	CountY      int     `json:"countY"`
 	StepY       float64 `json:"stepY"`
+	Angle       float64 `json:"angle"`
+	PivotX      float64 `json:"pivotX"`
+	PivotY      float64 `json:"pivotY"`
 	ClipX       float64 `json:"clipX"`
 	ClipY       float64 `json:"clipY"`
 	ClipW       float64 `json:"clipW"`
@@ -245,7 +278,7 @@ func PlaceBGElements(s *Stage, states []BGLayerState, sprites []BGSprite, cam BG
 
 // finite reports whether every number of the placement is one a caller can use.
 func (p BGPlacement) finite() bool {
-	for _, v := range []float64{p.X, p.Y, p.Width, p.Height, p.BottomX, p.BottomWidth, p.StepX, p.BottomStepX, p.StepY, p.ClipX, p.ClipY, p.ClipW, p.ClipH} {
+	for _, v := range []float64{p.X, p.Y, p.Width, p.Height, p.BottomX, p.BottomWidth, p.StepX, p.BottomStepX, p.StepY, p.Angle, p.PivotX, p.PivotY, p.ClipX, p.ClipY, p.ClipW, p.ClipH} {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return false
 		}
@@ -390,20 +423,25 @@ func isFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 // render.go:786-800). A flipped frame has a negative scale on its axis, and
 // moves the sprite by its offset times that scale (anim.go:1074-1076,
 // 1083-1094: Ikemen GO also reverses the offset's sign for a flipped frame,
-// which the scale's sign reverses back).
+// which the scale's sign reverses back). The frame's own scale sizes the sprite
+// about its axis and leaves the offset alone (src/anim.go:933-952 @ v1.0.0).
 func (f *bgFrame) layOut(sprite BGSprite, quad bgQuad, scaleX, scaleY float64, out *BGPlacement) {
 	spriteWidth := float64(sprite.Width)
 	spriteHeight := float64(sprite.Height)
 	flipX, flipY := sprite.flipSigns()
 	xs := quad.xScale * scaleX * flipX
 	ys := quad.yScale * scaleY * flipY
-	offsetX := xs * float64(sprite.OffsetX) * flipX
-	offsetY := ys * float64(sprite.OffsetY) * flipY
-	out.X = f.view.Width/2 + scaleX*quad.x + offsetX - xs*float64(sprite.AxisX)
-	out.Y = scaleY*quad.y + offsetY - ys*float64(sprite.AxisY)
+	out.PivotX = f.view.Width/2 + scaleX*quad.x + xs*sprite.OffsetX*flipX
+	out.PivotY = scaleY*quad.y + ys*sprite.OffsetY*flipY
+	out.Angle = sprite.Angle
+	frameX, frameY := sprite.scale()
+	xs *= frameX
+	ys *= frameY
+	out.X = out.PivotX - xs*float64(sprite.AxisX)
+	out.Y = out.PivotY - ys*float64(sprite.AxisY)
 	out.Width = xs * spriteWidth
 	out.Height = ys * spriteHeight
-	out.BottomWidth = scaleX * quad.xBottomScale * flipX * spriteWidth
+	out.BottomWidth = scaleX * quad.xBottomScale * flipX * frameX * spriteWidth
 	out.BottomX = out.X + scaleX*quad.shear*ys*spriteHeight
 	// The convergence is worked on the widths as drawn without the flip.
 	top := out.Width * flipX
@@ -448,11 +486,14 @@ func (f *bgFrame) tile(el *BGElement, sprite BGSprite, out *BGPlacement) bool {
 	spriteHeight := float64(sprite.Height)
 	pitchX := float64(renderSpacing(spacingX, sprite.Width)) + spriteWidth
 	pitchY := float64(renderSpacing(spacingY, sprite.Height)) + spriteHeight
-	// A flipped frame steps the way it would unflipped (render.go:586-591).
+	// A flipped or scaled frame steps the way it would as it is written
+	// (render.go:586-591; the division by xas and yas, src/render.go:477-478 @
+	// v1.0.0).
 	flipX, flipY := sprite.flipSigns()
-	out.StepX = out.Width * flipX / spriteWidth * pitchX
-	out.BottomStepX = out.BottomWidth * flipX / spriteWidth * pitchX
-	out.StepY = out.Height * flipY / spriteHeight * pitchY
+	frameX, frameY := sprite.scale()
+	out.StepX = out.Width * flipX / frameX / spriteWidth * pitchX
+	out.BottomStepX = out.BottomWidth * flipX / frameX / spriteWidth * pitchX
+	out.StepY = out.Height * flipY / frameY / spriteHeight * pitchY
 
 	left := math.Min(math.Min(0, out.Width), math.Min(out.BottomX-out.X, out.BottomX-out.X+out.BottomWidth))
 	right := math.Max(math.Max(0, out.Width), math.Max(out.BottomX-out.X, out.BottomX-out.X+out.BottomWidth))

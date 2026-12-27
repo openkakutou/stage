@@ -141,13 +141,13 @@ globalThis.OpenKakutouStage.placeBGElements(requestJSON)
 ```
 
 `requestJSON` is `{ "stage": <load's stage>, "tick": int, "camera": { x, y, zoom },
-"view": { width, height }, "sprites": [{ width, height, axisX, axisY, offsetX, offsetY, flipH, flipV }, ...] }`;
+"view": { width, height }, "sprites": [{ width, height, axisX, axisY, offsetX, offsetY, flipH, flipV, scaleX, scaleY, angle }, ...] }`;
 `sprites` has one entry per element, in element order (the sprite it shows at
-the tick: `resolveAnimationFrames` for an action, giving the frame's offset and
-flips, then the size and axis from `loadSpriteSheet`); an element without an entry is not drawn. Returns
+the tick: `resolveAnimationFrames` for an action, giving all but the size and
+axis, which `loadSpriteSheet` gives; a scale of 0 or left out is 1); an element without an entry is not drawn. Returns
 `{ placements, error }`: `placements` has one `{ drawn, x, y, width, height,
 bottomX, bottomWidth, firstX, countX, stepX, bottomStepX, firstY, countY,
-stepY, clipX, clipY, clipW, clipH }` per element, in element order, in the
+stepY, angle, pivotX, pivotY, clipX, clipY, clipW, clipH }` per element, in element order, in the
 view's pixels (`stage.PlaceBGElements`, see [docs/api.md](api.md#placebgelement-and-placebgelements)
 for every field and the camera's meaning); `error` is set (and `placements`
 null) only for unparsable JSON or a wrong argument count. Never throws.
@@ -181,7 +181,9 @@ when `error` is set. `placeBGElementsOf` then places the layers:
   `stage` and the `sprites`;
 - `sprites` is an `Int32Array` of 8 integers per element, in element order, the
   sprite it shows at the tick: `width, height, axisX, axisY, offsetX, offsetY,
-  flipH, flipV` (the last two 0 or 1), the fields of placeBGElements' `sprites`;
+  flipH, flipV` (the last two 0 or 1), the first fields of placeBGElements'
+  `sprites` (a frame's scale and angle, and the fraction of a moving offset, do
+  not fit: use `drawStage`);
   an element without an entry is not drawn. Decoding a JSON array of 90
   objects took, in WASM, most of a call;
 - it returns `{ placementsJSON, error }`: `placementsJSON` is the JSON text of
@@ -250,8 +252,8 @@ elements in file order within a layer), each
 
 Layers that draw nothing are left out: hidden or disabled by a controller, a
 blank sprite or frame, an anim element whose action the stage lacks, a window off
-the view, an element of another type. The sprite, the frame (offset and flips)
-and the blend come from the Go functions the game uses (`ResolveBGAnimFrame`,
+the view, an element of another type. The sprite, the frame (offset, flips,
+scale, angle) and the blend come from the Go functions the game uses (`ResolveBGFrame`,
 `ResolveBGBlend`, `ResolveBGCtrlState` played by the handle's simulation,
 `PlaceBGElements`). It differs from a viewer that draws a placeholder for an anim
 element without its action: here that element shows nothing, as in the game.
@@ -301,9 +303,9 @@ every animation frame (see
   `elapsedTicks` is how far into playback that element currently is.
 - **Return value**: always a plain object `{ sprites, error }`, exactly
   one field non-`null`:
-  - `sprites` — an array of `{ group, image, offsetX, offsetY, flipH, flipV }`
-    sprite references (the frame's offset and flips go into `placeBGElements`'s
-    `sprites`), same length and order as the input requests. A request whose `animation`
+  - `sprites` — an array of `{ group, image, offsetX, offsetY, flipH, flipV,
+    scaleX, scaleY, angle }`, the frame as `ResolveBGFrame` gives it (all but
+    `group` and `image` go into `placeBGElements`'s `sprites`), same length and order as the input requests. A request whose `animation`
     is `null`, empty, or otherwise malformed resolves to the blank
     sentinel `{ group: -1, image: -1 }` rather than failing that entry or
     the whole call — mirrors `ResolveAnimationFrame`'s own "never panics"

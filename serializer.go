@@ -3,6 +3,7 @@ package stage
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -865,8 +866,7 @@ func writeBGAnimationBlocks(w io.Writer, s Stage) error {
 }
 
 // writeBGAnimationBlock writes one "[Begin Action N]" block: a frame line
-// per BGAnimFrame (group,image,0,0,time[, , blend] -- X/Y/Flip aren't modeled on
-// BGAnimFrame, see .vibe/decisions/006) and a "Loopstart" marker only when
+// per BGAnimFrame, its Interpolate lines and a "Loopstart" marker only when
 // LoopStart is non-zero, mirroring character/air's own Serialize
 // convention for the identical underlying syntax.
 func writeBGAnimationBlock(w io.Writer, actionNumber int, anim BGAnimation) error {
@@ -880,7 +880,10 @@ func writeBGAnimationBlock(w io.Writer, actionNumber int, anim BGAnimation) erro
 				return fmt.Errorf("stage: writing Loopstart marker for action %d: %w", actionNumber, err)
 			}
 		}
-		if _, err := fmt.Fprintf(w, "%d,%d, %d,%d, %d%s\n", frame.Sprite.Group, frame.Sprite.Image, frame.OffsetX, frame.OffsetY, frame.Time, frameFlipAndBlendSuffix(frame)); err != nil {
+		if err := writeInterpolateLines(w, actionNumber, anim, i); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(w, "%d,%d, %d,%d, %d%s\n", frame.Sprite.Group, frame.Sprite.Image, frame.OffsetX, frame.OffsetY, frame.Time, frameSuffix(frame)); err != nil {
 			return fmt.Errorf("stage: writing action %d frame %d: %w", actionNumber, i, err)
 		}
 	}
@@ -899,9 +902,22 @@ func writeBGAnimationBlock(w io.Writer, actionNumber int, anim BGAnimation) erro
 	return nil
 }
 
-// frameFlipAndBlendSuffix is what a frame line ends with after its time: the
-// flip letters and the blend, each only when the frame has one.
-func frameFlipAndBlendSuffix(frame BGAnimFrame) string {
+// writeInterpolateLines writes the Interpolate lines that stand before frame.
+func writeInterpolateLines(w io.Writer, actionNumber int, anim BGAnimation, frame int) error {
+	for _, directive := range anim.interpolateLines() {
+		if !slices.Contains(*directive.frames, frame) {
+			continue
+		}
+		if _, err := fmt.Fprintln(w, directive.word); err != nil {
+			return fmt.Errorf("stage: writing %s for action %d: %w", directive.word, actionNumber, err)
+		}
+	}
+	return nil
+}
+
+// frameSuffix is what a frame line ends with after its time: the flip letters,
+// the blend, the scale and the angle, up to the last one the frame has.
+func frameSuffix(frame BGAnimFrame) string {
 	flips := ""
 	if frame.FlipH {
 		flips += "H"
@@ -909,13 +925,15 @@ func frameFlipAndBlendSuffix(frame BGAnimFrame) string {
 	if frame.FlipV {
 		flips += "V"
 	}
-	switch {
-	case flips == "" && frame.Blend == "":
-		return ""
-	case frame.Blend == "":
-		return ", " + flips
+	fields := []string{flips, frame.Blend, frame.ScaleX, frame.ScaleY, frame.Angle}
+	for len(fields) > 0 && fields[len(fields)-1] == "" {
+		fields = fields[:len(fields)-1]
 	}
-	return ", " + flips + ", " + frame.Blend
+	suffix := ""
+	for _, field := range fields {
+		suffix += ", " + field
+	}
+	return suffix
 }
 
 // writeBGVideoKeys writes a video element's keys, each only when the element
