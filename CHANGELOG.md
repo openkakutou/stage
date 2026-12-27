@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-27
+
 ### Added
 
 - `ResolveBGFrame`: the frame of an action as Ikemen GO draws it, with its own scale and angle and what `Interpolate Offset`, `Scale` and `Angle` add at the tick. `ResolveBGBlend` applies `Interpolate Blend`. 12 of the 676 distinct stages of two real collections have such a line: Dark Sakura Hive stayed bright red and still where it fades and turns.
@@ -390,7 +392,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.41.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.42.0...HEAD
+[0.42.0]: https://github.com/openkakutou/stage/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/openkakutou/stage/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/openkakutou/stage/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/openkakutou/stage/compare/v0.38.0...v0.39.0
