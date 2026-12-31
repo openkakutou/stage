@@ -57,6 +57,8 @@ type BGElement struct {
 	RoundPos bool `json:"roundPos"`
 	// roundPosKey is the element's own roundpos key, nil when absent.
 	roundPosKey *bool
+	// givenBlend is the blend a character gave the element during a match (GiveBlend), nil before.
+	givenBlend *BGBlend
 	// Name is this element's section name, e.g. the "floor" in a
 	// "[BG floor]" header (.def "[BG <name>]" section header).
 	Name string `json:"name"`

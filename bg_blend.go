@@ -153,7 +153,9 @@ func (el BGElement) playsAction() bool {
 func ResolveBGBlend(el BGElement, anim BGAnimation, elapsedTicks int) BGBlend {
 	blend := BGBlend{Mode: BGBlendNone, Src: 255, Dst: 0, Masked: el.baseMasked()}
 	layer := layerBlendOf(el.transWord())
-	if layer.overrides {
+	if el.givenBlend != nil {
+		blend = *el.givenBlend
+	} else if layer.overrides {
 		blend.Mode, blend.Src, blend.Dst = layer.mode, layer.src, layer.dst
 		blend.Masked = true
 		if layer.readsAlpha && el.Alpha != nil {
@@ -167,6 +169,16 @@ func ResolveBGBlend(el BGElement, anim BGAnimation, elapsedTicks int) BGBlend {
 		blend.Dst = 255 - blend.Src
 	}
 	return blend
+}
+
+// GiveBlend gives el a blend that holds for the rest of the match, as a character's ModifyStageBG does (v1.0.0,
+// bytecode.go:15131). The rules of a file's "trans" and "alpha" are not applied: every mode has the factors it is given,
+// "none" hides the frame's own blend, and palette index 0 is always transparent.
+func (el *BGElement) GiveBlend(mode BGBlendMode, src, dst int) {
+	if mode == BGBlendNone {
+		dst = 0 // render.go:795
+	}
+	el.givenBlend = &BGBlend{Mode: mode, Src: clampAlpha(src), Dst: clampAlpha(dst), Masked: true}
 }
 
 // baseMasked is whether palette index 0 is transparent before any "trans"

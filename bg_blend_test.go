@@ -310,3 +310,21 @@ func equalJSON(t *testing.T, a, b Stage) bool {
 	}
 	return bytes.Equal(ja, jb)
 }
+
+// A blend given in a match has its own factors for every mode, subadd too, whose "alpha" a file leaves unread.
+func TestResolveBGBlend_ABlendGivenInAMatch(t *testing.T) {
+	half := BGAnimation{Frames: []BGAnimFrame{{Time: -1, Blend: "A"}}}
+	for _, c := range []struct {
+		mode BGBlendMode
+		want BGBlend
+	}{
+		{BGBlendSubAdd, BGBlend{BGBlendSubAdd, 128, 64, true}},
+		{BGBlendNone, BGBlend{BGBlendNone, 128, 0, true}},
+	} {
+		el := firstElement(t, "[BG glow]\ntype = anim\nactionno = 1\ntrans = add\n")
+		el.GiveBlend(c.mode, 128, 64)
+		if got := ResolveBGBlend(el, half, 0); got != c.want {
+			t.Errorf("%s: %+v, want %+v", c.mode, got, c.want)
+		}
+	}
+}

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-31
+
+### Added
+
+- `BGPlay`: the background of a stage as a match plays it, one tick after the other. A round puts back the places, the velocities and what is shown, and keeps the action an element was given, as Ikemen GO v1.0.0 does. Its elements (`Select`, `Change`, `SetPos`, `SetVel`, `SetAction`) and its controllers (`ChangeCtrls`, by `sctrlid`) can be changed during the match.
+- `BGElement.GiveBlend`: the blend a character gives an element during a match, with its own factors for every mode.
+
 ## [0.43.0] - 2026-12-31
 
 ### Added
@@ -402,7 +409,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.43.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.44.0...HEAD
+[0.44.0]: https://github.com/openkakutou/stage/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/openkakutou/stage/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/openkakutou/stage/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/openkakutou/stage/compare/v0.40.0...v0.41.0

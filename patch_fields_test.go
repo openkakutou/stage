@@ -641,8 +641,9 @@ func TestSerializeDef_ElementTable_CoversEveryFieldOfBGElement(t *testing.T) {
 		covered[edit.path] = true
 	}
 	for _, path := range leafPaths(reflect.TypeOf(BGElement{}), "") {
-		// RoundPos is worked out by Parse from the versions and keys (roundpos_test.go).
-		if !covered[path] && path != "RoundPos" && path != "roundPosKey" {
+		// RoundPos is worked out by Parse from the versions and keys (roundpos_test.go);
+		// givenBlend is of a match (GiveBlend), and no file holds it.
+		if !covered[path] && path != "RoundPos" && path != "roundPosKey" && !strings.HasPrefix(path, "givenBlend.") {
 			t.Errorf("no edit of Elements[].%s in the element table", path)
 		}
 	}

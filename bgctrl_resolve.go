@@ -114,7 +114,8 @@ type bgElementRun struct {
 	radius           [2]float64
 	sineLoop         [2]int
 	sineTime         [2]int
-	// What the tick shows, read before it advances the times.
+	// What the tick shows: the place once moved, the rest read before it advances the times.
+	shownPos     [2]float64
 	shownSine    [2]float64
 	shownElapsed int
 }
@@ -122,13 +123,17 @@ type bgElementRun struct {
 // bgCtrlRun is one controller read once: its window, its targets and its
 // values.
 type bgCtrlRun struct {
+	// id is the controller's "sctrlid", by which a character changes it.
+	id      int
 	typ     string
 	window  ctrlWindow
 	targets []int
 	value   int
 	axis    [2]float64
 	hasAxis [2]bool
-	sine    sineWave
+	// sineValue are the whole numbers of a sinx or siny "value", from which sine is made.
+	sineValue [3]int
+	sine      sineWave
 }
 
 // NewBGCtrlSimulation prepares the simulation of s, at tick 0. It keeps no
@@ -172,6 +177,11 @@ func (sim *BGCtrlSimulation) StateInto(out []BGLayerState, tick int) []BGLayerSt
 	for sim.tick <= tick {
 		sim.step()
 	}
+	return sim.states(out)
+}
+
+// states writes what every element shows into out, resized to their number.
+func (sim *BGCtrlSimulation) states(out []BGLayerState) []BGLayerState {
 	if out == nil || cap(out) < len(sim.elements) {
 		out = make([]BGLayerState, len(sim.elements))
 	}
@@ -244,7 +254,7 @@ func newElementRun(el BGElement) bgElementRun {
 // newCtrlRun reads controller c of group g once, with the indexes of the
 // elements it targets.
 func newCtrlRun(elements []BGElement, g BGCtrlDef, c BGCtrl) bgCtrlRun {
-	run := bgCtrlRun{typ: c.Type, window: bgCtrlWindow(c, g.loopTime())}
+	run := bgCtrlRun{id: ctrlParamInt(c, "sctrlid"), typ: c.Type, window: bgCtrlWindow(c, g.loopTime())}
 	for i, el := range elements {
 		if ctrlTargets(g, c, el.ID) {
 			run.targets = append(run.targets, i)
@@ -257,7 +267,7 @@ func newCtrlRun(elements []BGElement, g BGCtrlDef, c BGCtrl) bgCtrlRun {
 		run.axis[axisX], run.hasAxis[axisX] = ctrlParamAxis(c, "x")
 		run.axis[axisY], run.hasAxis[axisY] = ctrlParamAxis(c, "y")
 	case "sinx", "siny":
-		run.sine = sineFromCtrl(c)
+		run.sine, run.sineValue = sineFromCtrl(c)
 	}
 	return run
 }
@@ -311,6 +321,7 @@ func (e *bgElementRun) move() {
 	e.shownElapsed = e.animElapsed
 	for axis := range e.pos {
 		e.pos[axis] += e.vel[axis]
+		e.shownPos[axis] = e.pos[axis]
 		e.shownSine[axis] = e.sine(axis)
 		if e.sineLoop[axis] > 0 && e.enabled {
 			e.sineTime[axis]++
@@ -334,7 +345,7 @@ func (e *bgElementRun) sine(axis int) float64 {
 
 // offset is the position plus the sine the tick shows, on one axis.
 func (e *bgElementRun) offset(axis int) float64 {
-	return finite(e.pos[axis] + e.shownSine[axis])
+	return finite(e.shownPos[axis] + e.shownSine[axis])
 }
 
 // state is the element's BGLayerState.
@@ -417,6 +428,11 @@ func bgCtrlWindow(c BGCtrl, groupLoop int) ctrlWindow {
 	readInts(list, &w.start)
 	w.end = w.start
 	readIntsForStage(list, &w.start, &w.end, &w.loop)
+	return w.clamped()
+}
+
+// clamped is the window with its end within a positive loop.
+func (w ctrlWindow) clamped() ctrlWindow {
 	if w.loop > 0 && w.end > w.loop {
 		w.end = w.loop
 	}
@@ -486,12 +502,16 @@ type sineWave struct {
 // time offset are leniently read integers; the period is forced to 0 when the
 // integer part of the amplitude is 0. The start time is the fractional part
 // of timeoffset/period times the period, shifted into [0, period).
-func sineFromCtrl(c BGCtrl) sineWave {
+func sineFromCtrl(c BGCtrl) (sineWave, [3]int) {
 	var amp float64
 	var v [3]int
 	value := ctrlParam(c, "value")
 	readFloats(value, &amp)
 	readIntsForStage(value, &v[0], &v[1], &v[2])
+	return sineOf(amp, v), v
+}
+
+func sineOf(amp float64, v [3]int) sineWave {
 	w := sineWave{amp: amp}
 	if v[0] == 0 {
 		return w
