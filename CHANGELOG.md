@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-31
+
+### Added
+
+- `BGdef.AutoTurn` and `BGdef.ResetBG` (`[StageInfo]` `autoturn`, `resetbg`) and `Stage.Constants` (`[Constants]`), as Ikemen GO v1.0.0 reads them: read, given by `load`, and written by `Serialize` and `SerializeDef`.
+
+### Fixed
+
+- `StageBoundaries.Left` and `Right` of a stage that writes none follow its localcoord, as in Ikemen GO v1.0.0: 4000 each way for a 1280-wide stage, not 1000.
+
 ## [0.42.0] - 2026-12-27
 
 ### Added
@@ -392,7 +402,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Defined the stage data model (`Stage`, `BGdef`, `BGElement`, `CameraBounds`, `StageBoundaries`) that will represent MUGEN/Ikemen GO stage backgrounds — layers, camera scroll limits, and character movement limits — once `.def` stage file reading is implemented
 
-[Unreleased]: https://github.com/openkakutou/stage/compare/v0.42.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage/compare/v0.43.0...HEAD
+[0.43.0]: https://github.com/openkakutou/stage/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/openkakutou/stage/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/openkakutou/stage/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/openkakutou/stage/compare/v0.39.0...v0.40.0

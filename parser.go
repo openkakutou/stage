@@ -95,7 +95,7 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 	// (stage.go:1147-1148) defaults, whether or not the section exists.
 	stage.BGdef.LocalCoordWidth, stage.BGdef.LocalCoordHeight = 320, 240
 	stage.BGdef.ZoomOut, stage.BGdef.ZoomIn = 1, 1
-	stage.StageBoundaries.Left, stage.StageBoundaries.Right = -1000, 1000
+	stage.StageBoundaries.Left, stage.StageBoundaries.Right = -defaultStageBound, defaultStageBound
 	// Ikemen GO's default tension (camera.go:85) and player starts
 	// (stage.go:1161-1174), also whether or not their section exists.
 	stage.BGdef.Tension = 50
@@ -318,6 +318,10 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 				readOptionalInt(value, &stage.BGdef.ZOffsetLink)
 			case strings.EqualFold(key, "hires"):
 				readBool(value, &stage.BGdef.Hires)
+			case strings.EqualFold(key, "autoturn"):
+				readOptionalBool(value, &stage.BGdef.AutoTurn)
+			case strings.EqualFold(key, "resetbg"):
+				readOptionalBool(value, &stage.BGdef.ResetBG)
 			case strings.EqualFold(key, "xscale"):
 				readFloats(value, &stage.BGdef.XScale)
 				stage.BGdef.XScaleWritten = true
@@ -327,6 +331,11 @@ func parseBackground(r io.Reader, background string) (Stage, error) {
 				stage.BGdef.YScaleWritten = true
 				stage.BGdef.YScaleZero = stage.BGdef.YScale == 0
 			}
+		case "constants":
+			if stage.Constants == nil {
+				stage.Constants = make(map[string]float64)
+			}
+			stage.Constants[strings.ToLower(key)] = atof(value)
 		case "camera":
 			parseCameraKey(&stage, key, value)
 		case "playerinfo":
@@ -601,8 +610,10 @@ func parsePlayerInfoKey(stage *Stage, written *playerStartKeys, key, value strin
 		readPlayerStart(value, &stage.PlayerStarts.PartnerSpacing, &written.spacing)
 	case strings.EqualFold(key, "leftbound"):
 		readFloatAsInt(value, &stage.StageBoundaries.Left)
+		written.bounds[0] = !isBlankNumber(value)
 	case strings.EqualFold(key, "rightbound"):
 		readFloatAsInt(value, &stage.StageBoundaries.Right)
+		written.bounds[1] = !isBlankNumber(value)
 	case strings.EqualFold(key, "topbound"):
 		readFloats(value, &stage.StageBoundaries.TopBound)
 	case strings.EqualFold(key, "botbound"):
@@ -625,6 +636,7 @@ const defaultPartnerSpacing = 25
 // can take their default once everything is read.
 type playerStartKeys struct {
 	spacing bool
+	bounds  [2]bool
 	x, y    [8]bool
 	facing  [8]bool
 	z       [8]bool
@@ -656,6 +668,15 @@ func playerStartField(p *PlayerStarts, written *playerStartKeys, key string) (*i
 	}
 	return nil, nil
 }
+
+// isBlankNumber is a value whose first part is blank, which leaves the default.
+func isBlankNumber(value string) bool {
+	first, _, _ := strings.Cut(value, ",")
+	return strings.TrimSpace(first) == ""
+}
+
+// defaultStageBound is how far the fighters go on each side of a 320-wide stage that does not say it.
+const defaultStageBound = 1000
 
 // scaleToLocalcoord scales a start default by the localcoord width over 320,
 // as Ikemen GO does (stage.go:1310-1319 @ 54d4148a).
@@ -692,6 +713,12 @@ func defaultPlayerStart(p PlayerStarts, i, localWidth int) PlayerStart {
 func applyPlayerStartDefaults(stage *Stage, written playerStartKeys, hasPlayerInfo bool) {
 	p := &stage.PlayerStarts
 	width := stage.BGdef.LocalCoordWidth
+	if !written.bounds[0] {
+		stage.StageBoundaries.Left = scaleToLocalcoord(-defaultStageBound, width)
+	}
+	if !written.bounds[1] {
+		stage.StageBoundaries.Right = scaleToLocalcoord(defaultStageBound, width)
+	}
 	if !written.spacing {
 		p.PartnerSpacing = scaleToLocalcoord(defaultPartnerSpacing, width)
 	}

@@ -44,6 +44,10 @@ type Stage struct {
 	// BGdef holds this stage's stage-level settings (sprite sheet,
 	// coordinate space, ground level, camera zoom range).
 	BGdef BGdef `json:"bgDef"`
+	// Constants are the numbers of "[Constants]" by their lower-case key, which
+	// a character reads with StageConst (v1.0.0, stage.go:1157-1162). Nil when
+	// there are none.
+	Constants map[string]float64 `json:"constants"`
 	// Elements are this stage's BG elements/layers, in .def file order.
 	Elements []BGElement `json:"elements"`
 	// Animations holds every "[Begin Action N]" block this stage's .def

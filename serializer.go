@@ -3,6 +3,7 @@ package stage
 import (
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,6 +71,9 @@ func writeStage(w io.Writer, s Stage) error {
 		}
 	}
 	if err := writeStageInfoSection(w, s.BGdef); err != nil {
+		return err
+	}
+	if err := writeConstantsSection(w, s.Constants); err != nil {
 		return err
 	}
 	if err := writeCameraSection(w, s); err != nil {
@@ -353,6 +357,25 @@ func writeScalingSection(w io.Writer, sc Scaling) error {
 	return nil
 }
 
+// writeConstantsSection writes "[Constants]", its keys in alphabetical order, when there are any.
+func writeConstantsSection(w io.Writer, constants map[string]float64) error {
+	if len(constants) == 0 {
+		return nil
+	}
+	if _, err := fmt.Fprintln(w, "[Constants]"); err != nil {
+		return fmt.Errorf("stage: writing [Constants] header: %w", err)
+	}
+	for _, key := range slices.Sorted(maps.Keys(constants)) {
+		if _, err := fmt.Fprintf(w, "%s = %s\n", key, formatStageFloat(constants[key])); err != nil {
+			return fmt.Errorf("stage: writing constant %s: %w", key, err)
+		}
+	}
+	if _, err := fmt.Fprintln(w); err != nil {
+		return fmt.Errorf("stage: writing section separator: %w", err)
+	}
+	return nil
+}
+
 func writeStageInfoSection(w io.Writer, bgdef BGdef) error {
 	if _, err := fmt.Fprintln(w, "[StageInfo]"); err != nil {
 		return fmt.Errorf("stage: writing [StageInfo] header: %w", err)
@@ -371,6 +394,21 @@ func writeStageInfoSection(w io.Writer, bgdef BGdef) error {
 	if bgdef.Hires {
 		if _, err := fmt.Fprintln(w, "hires = 1"); err != nil {
 			return fmt.Errorf("stage: writing hires: %w", err)
+		}
+	}
+	for _, line := range []struct {
+		key   string
+		value *bool
+	}{{"autoturn", bgdef.AutoTurn}, {"resetbg", bgdef.ResetBG}} {
+		if line.value == nil {
+			continue
+		}
+		digit := 0
+		if *line.value {
+			digit = 1
+		}
+		if _, err := fmt.Fprintf(w, "%s = %d\n", line.key, digit); err != nil {
+			return fmt.Errorf("stage: writing %s: %w", line.key, err)
 		}
 	}
 	// A hires stage's absent scale is 1 and a written one counts twice, so an

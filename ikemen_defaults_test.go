@@ -37,7 +37,8 @@ func TestParse_WrittenKeysOverrideTheDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.BGdef.ZoomOut != 0.5 || s.BGdef.ZoomIn != 1 || s.StageBoundaries.Left != -200 || s.StageBoundaries.Right != 1000 || s.BGdef.LocalCoordWidth != 1280 {
+	// The bound left out follows the localcoord (v1.0.0, stage.go:1143-1148).
+	if s.BGdef.ZoomOut != 0.5 || s.BGdef.ZoomIn != 1 || s.StageBoundaries.Left != -200 || s.StageBoundaries.Right != 4000 || s.BGdef.LocalCoordWidth != 1280 {
 		t.Errorf("got zoomout %v zoomin %v bounds %d,%d localcoord %d", s.BGdef.ZoomOut, s.BGdef.ZoomIn, s.StageBoundaries.Left, s.StageBoundaries.Right, s.BGdef.LocalCoordWidth)
 	}
 	if a := s.Elements[0]; a.DeltaX != 0.2 || a.DeltaY != 0.3 {

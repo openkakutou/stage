@@ -191,6 +191,17 @@ func readBool(value string, out *bool) {
 	*out = atoi(first) != 0
 }
 
+// readOptionalBool reads value into *out, allocating it, unless value is blank.
+func readOptionalBool(value string, out **bool) {
+	first, _, _ := strings.Cut(value, ",")
+	if strings.TrimSpace(first) == "" {
+		return
+	}
+	on := false
+	readBool(value, &on)
+	*out = &on
+}
+
 // readPresentInt reads value into *out, allocating it, when value is not
 // empty: ReadI32 reports such a key as present even when it writes nothing, as
 // for "," (src/common.go:1102-1116 @ 54d4148a), and the value is then 0.

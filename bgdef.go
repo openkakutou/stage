@@ -201,6 +201,12 @@ type BGdef struct {
 	// Hires is [StageInfo] "hires" (stage.go:1291): the art is drawn at half
 	// its size, and a written XScale and YScale count twice. See DrawScale.
 	Hires bool `json:"hires"`
+	// AutoTurn is whether the fighters turn to face each other by themselves,
+	// and ResetBG whether the backgrounds start again with each round (.def
+	// [StageInfo] "autoturn", "resetbg", v1.0.0, stage.go:1127-1128). nil when
+	// absent, which is true for Ikemen GO.
+	AutoTurn *bool `json:"autoTurn"`
+	ResetBG  *bool `json:"resetBG"`
 	// RoundPos is whether the stage's layers floor the camera position, as Ikemen
 	// GO does for a stage of an old MUGEN version (stage.go:1233-1237): no
 	// ikemenversion (or 0.x) and a mugenversion other than 1.0 and 1.1, unless

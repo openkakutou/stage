@@ -50,6 +50,7 @@ Stage-level settings, sourced from the `.def` `[BGDef]`, `[StageInfo]`, and
 | `ZOffset` | `[StageInfo]` `zoffset` | Ground level's vertical distance from the top of the local coordinate space, as written |
 | `ResolvedZOffset` | computed by `Parse` | The ground line Ikemen GO uses: for a stage with a model file and a `[Model]` section, the one worked out from the model's place (see "3D stage extension"), whatever `zoffset` says; otherwise `ZOffset`; plus the `zoffsetlink` element's start. Read this, not `ZOffset`, to place the fighters |
 | `Hires`, `XScaleWritten`, `YScaleWritten` | `[StageInfo]` `hires`, and whether `xscale`/`yscale` was written | A hires stage's art is drawn at half size and a written scale counts twice (`DrawScale`); the written flags are only kept for a hires stage |
+| `AutoTurn`, `ResetBG` | `[StageInfo]` `autoturn`, `resetbg` | Whether the fighters turn to face each other by themselves, and whether the backgrounds start again with each round; `nil` when absent, which Ikemen GO reads as `true` |
 | `XScale`, `YScale` | `[StageInfo]` `xscale`/`yscale` | Horizontal/vertical factor applied when drawing this stage's 2D BG element sprites — lets a stage author sprite art at a resolution other than `LocalCoordWidth`/`LocalCoordHeight` and scale it down (or up) at draw time. Default to `1` (no scaling) when `[StageInfo]` is present but omits them; stay at the Go zero value (`0`) when the file has no `[StageInfo]` section at all (see `.vibe/decisions/009`) |
 | `Tension` | `[Camera]` `tension` | Distance from the screen edge at which a player pushes the camera; `50` whenever the key is absent, with or without a `[Camera]` section (camera.go:85), so `0` is a written `0` (no tension; a negative value acts as `0`, camera.go:361) |
 | `VerticalFollow` | `[Camera]` `verticalfollow` | How far the camera follows a fighter up, a `*float64` (JSON `verticalFollow`). `nil`/`null` means the key is absent, with or without a `[Camera]` section, and Ikemen GO then uses `DefaultVerticalFollow` (`0.2`, camera.go:81): read `nil` as `0.2`, never as `0`. A written `0` is a non-nil `0` (no follow) |
@@ -106,6 +107,10 @@ Players 3 and up take their defaults only when the file has a `[PlayerInfo]`
 section; without one they are `0`. `p9` to `p12` (attached characters) are not
 read. A start z is in `PlayerStartZ`: `0` for players 1 and 2 when absent, that
 of player 1 or 2 for the others of their side.
+
+## `Constants`
+
+`Stage.Constants` holds the numbers of `[Constants]` by their lower-case key: what a character reads with `StageConst`.
 
 ## `Shadow` and `Reflection`
 

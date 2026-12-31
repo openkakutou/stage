@@ -136,8 +136,13 @@ localcoord = 320, 240
 zoffset = 200
 zoffsetlink = 1
 hires = 1
+autoturn = 0
+resetbg = 0 ; keep
 xscale = 2
 yscale = 2.5
+
+[Constants]
+Slowdown = 2 ; two
 
 [Camera]
 boundleft = -100 ; left
@@ -312,6 +317,9 @@ func stageFieldRows() []fieldRow {
 			s.BGdef.XScaleWritten = false
 			s.BGdef.YScaleWritten = false
 		}, "hires = 1\n", ""),
+		row("BGdef.AutoTurn", func(s *Stage) { s.BGdef.AutoTurn = nil }, "autoturn = 0\n", ""),
+		row("BGdef.ResetBG", func(s *Stage) { s.BGdef.ResetBG = ptrTo(true) }, "resetbg = 0 ; keep\n", "resetbg = 1 ; keep\n"),
+		row("Constants", func(s *Stage) { s.Constants["slowdown"] = 3.5 }, "Slowdown = 2 ; two\n", "Slowdown = 3.5 ; two\n"),
 		row("BGdef.XScale", func(s *Stage) { s.BGdef.XScale = 3 }, "xscale = 2\n", "xscale = 3\n", "StageInfo"),
 		row("BGdef.YScale", func(s *Stage) { s.BGdef.YScale = 3.5 }, "yscale = 2.5\n", "yscale = 3.5\n", "StageInfo"),
 		row("BGdef.XScaleZero", func(s *Stage) {
